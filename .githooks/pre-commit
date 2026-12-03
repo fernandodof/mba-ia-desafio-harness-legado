@@ -21,6 +21,7 @@ done
 COPIA=$(mktemp -d "${TMPDIR:-/tmp}/balcao-commit.XXXXXX")
 trap 'rm -rf "$COPIA"' EXIT
 git checkout-index -a --prefix="$COPIA/" # lê o GIT_INDEX_FILE do commit (vale para commit parcial e -a)
+[ "$(awk 'END { print NR }' "$COPIA/AGENTS.md")" -le 60 ] || bloquear "AGENTS.md passou de 60 linhas."
 # o GIT_DIR, o GIT_INDEX_FILE etc. do hook não podem alcançar os gates
 unset $(git rev-parse --local-env-vars)
 for pasta in api web; do

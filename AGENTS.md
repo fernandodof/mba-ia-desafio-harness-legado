@@ -1,5 +1,5 @@
 # AGENTS.md
-Balcão: central de chamados. API (Express + Prisma + Postgres), worker de triagem e front (React + Vite). Responda e documente em português.
+Este arquivo tem no máximo 60 linhas (o hook barra mais). Balcão: central de chamados. API (Express + Prisma + Postgres), worker de triagem e front (React + Vite). Responda e documente em português.
 
 ## Subir e derrubar (Node 22.12+, 24 ou 26+, e Docker)
 Na raiz:
@@ -25,8 +25,7 @@ Mexeu nos gates ou no hook? Com o `git status` limpo, rode `node scripts/gates-t
 
 Hook: `subir` ativa `.githooks/` (`core.hooksPath`, vale em todas as worktrees do clone). Antes de commit e de merge sem conflito, roda os gates (tipos, lint, testes) e bloqueia se falharem; rebase e cherry-pick não passam por ele.
 - Verifica o que vai no commit, extraído numa pasta temporária sem `.git` e com o `node_modules` da cópia por link; gate novo precisa funcionar lá. Mudou dependência ou `schema.prisma`? Rode `subir` antes.
-- Worktree nova: rode `subir` nela (sem dependências, o commit é bloqueado). Branch sem `.githooks/` não tem hook.
-- Se `subir` avisar que não ativou (você já tinha hooks), siga o aviso. Não use `--no-verify`.
+- Worktree nova: rode `subir` nela (sem dependências, o commit é bloqueado). Branch sem `.githooks/` não tem hook. Se `subir` avisar que não ativou, siga o aviso. Não use `--no-verify`.
 Fora do comando:
 - `cd web && npm run build`: build do front.
 - `cd blackbox && npm ci && npm test`: contrato da API; exige API e worker no ar. Grava dados no banco. Passe a API da cópia em `API_URL=<endereço informado pela subida>` (sem ela, vai em http://localhost:4000).
