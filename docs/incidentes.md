@@ -45,3 +45,9 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** o subagente do Claude Code que escreveu `linha-de-base/conferir.mjs` (commit `5d6c281`) deixou de fora CORS, normalização de e-mail e título, ordem das validações, filtro `status` do cliente e ordem dos anexos. Mudanças nesses pontos passavam sem diferença. Uma revisão percebeu.
 - **Mudança no harness:** a linha de base ganhou casos para esses pontos, regravados com `api/src` original; cada mudança foi aplicada temporariamente e detectada.
 - **Commit:** `619108524cf9b7d4e78459961b560efe834340d3`
+
+## 2026-12-03: subida declarava sucesso com outro programa respondendo pela porta
+
+- **O que aconteceu:** o subagente do Claude Code que isolou as cópias em `scripts/balcao.sh` (commit `1493c0a`) considerava a API no ar com a linha "API rodando" no log mais um HTTP 200. No macOS, um programa escutando só em `127.0.0.1` não impede a API de abrir a mesma porta: tomada a porta depois da checagem inicial, a subida dizia "Balcão no ar" e `127.0.0.1` respondia pelo outro programa. O próprio subagente percebeu ao ocupar a porta no meio da subida.
+- **Mudança no harness:** a subida exige, em todo loopback que atender, uma marca desta cópia: o cabeçalho CORS na API e a URL da API no módulo de configuração do front.
+- **Commit:** `9ee57387b32c053c1dea93af0ce7f3caf54dc30b`
