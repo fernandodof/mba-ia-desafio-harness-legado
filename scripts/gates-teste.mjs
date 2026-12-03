@@ -180,17 +180,30 @@ for (const { nome, arquivos, linhas, proibidas = [] } of CASOS) {
 const temp = mkdtempSync(path.join(tmpdir(), 'balcao-gates-teste-'))
 const git = { cwd: ROOT, env: { ...process.env, GIT_INDEX_FILE: path.join(temp, 'index') }, encoding: 'utf8' }
 const NOVO = 'api/src/zz_gates_hook.ts'
+const noIndiceENaPasta = (noIndice, naPasta) => () => {
+  plantar({ [NOVO]: noIndice })
+  execFileSync('git', ['add', NOVO], git)
+  writeFileSync(path.join(ROOT, NOVO), naPasta)
+}
 try {
-  for (const [nome, noIndice, naPasta, esperado] of [
-    ['pre-commit barra erro que está no índice e já foi corrigido na pasta', erroDeTipo, 'export const n = 1\n', 1],
-    ['pre-commit ignora erro que está só na pasta', 'export const n = 1\n', erroDeTipo, 0],
+  for (const [nome, preparar, esperado] of [
+    ['pre-commit barra erro que está no índice e já foi corrigido na pasta', noIndiceENaPasta(erroDeTipo, 'export const n = 1\n'), 1],
+    ['pre-commit ignora erro que está só na pasta', noIndiceENaPasta('export const n = 1\n', erroDeTipo), 0],
+    [
+      'pre-commit ignora arquivo marcado com git add -N, mesmo apagado depois',
+      () => {
+        const marcados = ['api/src/zz_gates_hook.test.ts', 'api/src/zz_gates_apagado.test.ts']
+        plantar(Object.fromEntries(marcados.map((arquivo) => [arquivo, teste("it('x', () => {})")])))
+        execFileSync('git', ['add', '-N', ...marcados], git)
+        rmSync(path.join(ROOT, marcados[1]))
+      },
+      0,
+    ],
   ]) {
     let r
     try {
       execFileSync('git', ['read-tree', 'HEAD'], git)
-      plantar({ [NOVO]: noIndice })
-      execFileSync('git', ['add', NOVO], git)
-      writeFileSync(path.join(ROOT, NOVO), naPasta)
+      preparar()
       r = spawnSync('bash', ['.githooks/pre-commit'], git)
     } finally {
       limpar()

@@ -20,7 +20,10 @@ done
 
 COPIA=$(mktemp -d "${TMPDIR:-/tmp}/balcao-commit.XXXXXX")
 trap 'rm -rf "$COPIA"' EXIT
-git checkout-index -a --prefix="$COPIA/" # lê o GIT_INDEX_FILE do commit (vale para commit parcial e -a)
+# extrai a árvore que seria commitada: no índice, arquivo marcado com "git add -N" aparece vazio e não vai no commit
+arvore=$(git write-tree) # lê o GIT_INDEX_FILE do commit (vale para commit parcial e -a)
+GIT_INDEX_FILE="$COPIA/.indice" git read-tree "$arvore"
+GIT_INDEX_FILE="$COPIA/.indice" git checkout-index -a --prefix="$COPIA/"
 [ "$(awk 'END { print NR }' "$COPIA/AGENTS.md")" -le 60 ] || bloquear "AGENTS.md passou de 60 linhas."
 # o GIT_DIR, o GIT_INDEX_FILE etc. do hook não podem alcançar os gates
 unset $(git rev-parse --local-env-vars)
