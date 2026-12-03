@@ -1,6 +1,11 @@
 import { API_URL } from '../config/api'
 import { apiFetch, getToken } from './client'
-import type { TicketCategory, TicketPriority, TicketStatus, TriageStatus } from '../../../api/src/domain/ticket'
+
+// cópia dos tipos que a API devolve: o front não importa nada de api/
+type TicketStatus = 'open' | 'in_progress' | 'resolved'
+export type TicketCategory = 'billing' | 'technical' | 'account' | 'other'
+export type TicketPriority = 'low' | 'medium' | 'high' | 'urgent'
+export type TriageStatus = 'pending' | 'done' | 'failed'
 
 export type Ticket = {
   id: string
