@@ -1,8 +1,9 @@
 import { NextFunction, Request, Response } from 'express'
 import jwt from 'jsonwebtoken'
 import { CurrentUser } from '../../domain/ticket'
+import { settings } from '../../config/settings'
 
-const secret = process.env.JWT_SECRET || 'dev-secret'
+const secret = settings.jwtSecret
 
 // nas rotas sem requireAuth, user não existe
 export type AuthRequest = Request & { user: CurrentUser }
