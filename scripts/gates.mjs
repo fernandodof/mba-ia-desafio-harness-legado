@@ -228,6 +228,38 @@ function dependenciasSemUso(pasta, pacote) {
     })
 }
 
+// o knip.json só pode ter as chaves em uso (ignore, ignoreDependencies etc. calariam o G10), e a chave "knip"
+// do package.json, que o knip mistura a ele, não pode existir
+const CHAVES_KNIP = { api: ['entry', 'project', 'vitest', 'includeEntryExports'], web: ['entry', 'project', 'includeEntryExports'] }
+const PROJETO = ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}', '!dist/**']
+
+function configuracaoKnip(pasta, pacote) {
+  const violacoes = []
+  if (Object.hasOwn(pacote, 'knip')) {
+    console.log(`${pasta}/package.json: a chave "knip" não é permitida: configure em knip.json`)
+    violacoes.push(`${pasta}/package.json knip`)
+  }
+  let valido = false
+  try {
+    const config = JSON.parse(readFileSync(path.join(ROOT, pasta, 'knip.json'), 'utf8'))
+    valido =
+      Object.keys(config).every((chave) => CHAVES_KNIP[pasta].includes(chave)) &&
+      Object.keys(config.vitest ?? {}).every((chave) => chave === 'entry') &&
+      JSON.stringify(config.project) === JSON.stringify(PROJETO) &&
+      config.includeEntryExports === true
+  } catch {
+    // ausente ou ilegível: violação
+  }
+  if (!valido) {
+    console.log(
+      `${pasta}/knip.json: só valem as chaves ${CHAVES_KNIP[pasta].join(', ')}, com "project" ` +
+        `${JSON.stringify(PROJETO)} e "includeEntryExports": true`,
+    )
+    violacoes.push(`${pasta}/knip.json`)
+  }
+  return violacoes
+}
+
 // as entradas de cada pacote estão em <pacote>/knip.json. --no-gitignore: um .gitignore não esconde arquivo
 // shortcut: o knip não acusa "export * as nome from" sem uso em arquivo que é usado por outro export (arquivo
 // novo sem uso e o que o módulo reexportado deixa sobrando ele acusa); conferir isso aqui se aparecer.
@@ -268,7 +300,13 @@ function semUso() {
         return `${pasta}/package.json ${nome}`
       }),
     )
-    return [...knip(pasta), ...marcados, ...cegas, ...dependenciasSemUso(pasta, pacote)]
+    return [
+      ...knip(pasta),
+      ...marcados,
+      ...cegas,
+      ...dependenciasSemUso(pasta, pacote),
+      ...configuracaoKnip(pasta, pacote),
+    ]
   })
 }
 

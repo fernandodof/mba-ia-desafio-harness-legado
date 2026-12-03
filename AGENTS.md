@@ -46,7 +46,7 @@ São o alvo para código novo. Os gates verificam todas as marcadas e o `any` ex
 - G7: `openai` só é importado em `api/src/integrations/`.
 - G8: `web/` não importa nada de `api/`, nem só tipos (o front declara os seus).
 - G9: sem import circular em `api/src/` e `web/src/`, inclusive só de tipo, `import()` e `export from`.
-- G10 (`knip`): sem arquivo, export (inclusive de tipo, ou usado só no próprio arquivo) ou dependência sem uso em `api/` e `web/`; uso por teste conta. Apague em vez de ignorar: `@public`, `@beta`, `@alias`, `peerDependencies` e `optionalDependencies` são violações. Dependência precisa de import ou de script que a chame; a usada de outro jeito entra, com o motivo, em `SEM_IMPORT` de `scripts/gates.mjs`. Entrada nova (arquivo que ninguém importa) vai em `entry` do `knip.json` do pacote.
+- G10 (`knip`): sem arquivo, export (inclusive de tipo, ou usado só no próprio arquivo) ou dependência sem uso em `api/` e `web/`; uso por teste conta. Apague em vez de ignorar: `@public`, `@beta`, `@alias`, `peerDependencies` e `optionalDependencies` são violações. Dependência precisa de import ou de script que a chame; a usada de outro jeito entra, com o motivo, em `SEM_IMPORT` de `scripts/gates.mjs`. Entrada nova (arquivo que ninguém importa) vai em `entry` do `knip.json` do pacote; chave nova nele, ou `knip` no `package.json`, é violação.
 
 ## Convenções
 - O comportamento da API não muda: rotas, corpos, status, códigos e mensagens. Erro: `{"error": "...", "message": "..."}`.
