@@ -27,8 +27,12 @@ porta_ocupada() {
     }' "$1"
 }
 
+# http_ok <porta> <caminho>. Testa IPv4 e IPv6: no Linux o Vite pode escutar só em ::1 e o fetch de "localhost" ir só em 127.0.0.1.
 http_ok() {
-  node -e 'fetch(process.argv[1], { signal: AbortSignal.timeout(2000) }).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))' "$1"
+  node -e '
+    const [porta, caminho] = process.argv.slice(1)
+    const pedir = (host) => fetch(`http://${host}:${porta}${caminho}`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok || Promise.reject())
+    Promise.any(["127.0.0.1", "[::1]"].map(pedir)).then(() => process.exit(0), () => process.exit(1))' "$1" "$2"
 }
 
 # O grupo $1 ainda é desta cópia? Protege contra PID reaproveitado por outro programa.
@@ -121,11 +125,11 @@ subir() {
   trap 'exit 130' INT TERM
   export PORT=$API_PORT
   iniciar api api dev
-  esperar api http_ok "http://localhost:$API_PORT/api/health"
+  esperar api http_ok "$API_PORT" /api/health
   iniciar worker api worker
   esperar worker grep -q 'worker de triagem rodando' "$ESTADO/worker.log"
   iniciar web web dev
-  esperar web http_ok "http://localhost:$WEB_PORT/"
+  esperar web http_ok "$WEB_PORT" /
 
   sleep 3 # tempo para o worker fazer a primeira consulta ao banco
   for c in $SERVICOS; do
