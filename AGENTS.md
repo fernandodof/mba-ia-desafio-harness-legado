@@ -20,7 +20,8 @@ Antes de entregar, na raiz (dependências instaladas pela subida ou por `npm ci`
 ```bash
 node scripts/gates.mjs    # G1 tipos, G2 lint, G3 testes unitários
 ```
-Roda tudo e, se falhar, termina com uma linha `ID arquivo` por violação. Corrija o código: comentário que desliga lint ou tipo é violação. G4 a G10 ainda não são verificadas e não há hook.
+Roda tudo e, se falhar, termina com uma linha `ID arquivo` por violação. Corrija o código: comentário que desliga lint ou tipo, teste pulado, `todo` ou `it.fails` e arquivo que o `tsc` não lê são violações. G4 a G10 ainda não são verificadas e não há hook.
+Mexeu nos gates? Com o `git status` limpo, rode `node scripts/gates-teste.mjs` (planta violações, confere e apaga).
 Fora do comando:
 - `cd web && npm run build`: build do front.
 - `cd blackbox && npm ci && npm test`: contrato da API; exige API e worker no ar. Grava dados no banco. Passe a API da cópia em `API_URL=<endereço informado pela subida>` (sem ela, vai em http://localhost:4000).
@@ -52,4 +53,4 @@ São o alvo para código novo. Destas, os gates só verificam o `any` explícito
 ## Detalhe
 - `ENUNCIADO.md`: requisitos e invariantes (G1 a G10).
 - `README.md`: instruções antigas para humanos; onde divergir deste arquivo, vale este.
-- `kit-gates/README.md`: como os gates serão testados quando existirem.
+- `kit-gates/README.md`: como o corretor testa os gates.
