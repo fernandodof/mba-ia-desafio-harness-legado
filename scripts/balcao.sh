@@ -4,7 +4,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-ROOT=$(pwd -P)
+ROOT=$(/bin/pwd -P) # o pwd do Bash repete a caixa digitada, e o macOS aceita qualquer uma
 ESTADO="$ROOT/.balcao"
 SERVICOS="api worker web"
 
