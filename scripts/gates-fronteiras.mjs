@@ -351,8 +351,35 @@ export function fronteiras(ROOT, codigo) {
     })
   }
 
-  // G10: o knip só olha código; aqui o resto de src/ (CSS, JSON, imagem) precisa de um import ou de ser citado
-  // pelo nome num CSS ou HTML. Arquivo oculto não conta.
+  // os testes que leem arquivos, com os textos que citam
+  function leitores(fontes) {
+    return fontes
+      .filter((arquivo) => /\.test\.[mc]?[jt]sx?$/i.test(arquivo))
+      .map((arquivo) => {
+        const sf = ler(arquivo)
+        const textos = []
+        let le = false
+        percorrer(sf, (no) => {
+          if (ts.isIdentifier(no) && /^(readFile(Sync)?|createReadStream)$/.test(no.text)) le = true
+          if (ts.isStringLiteralLike(no)) textos.push(no.text)
+        })
+        return { pasta: `${path.dirname(arquivo)}/`, textos: le ? textos : [] }
+      })
+  }
+
+  // __snapshots__/x.test.ts.snap vale enquanto x.test.ts existir ao lado de __snapshots__ e usar snapshot
+  function snapshotDeTeste(arquivo) {
+    const pasta = path.dirname(arquivo)
+    if (path.basename(pasta) !== '__snapshots__' || !/\.test\.[mc]?[jt]sx?\.snap$/.test(arquivo)) return false
+    const teste = path.join(ROOT, path.dirname(pasta), path.basename(arquivo, '.snap'))
+    return existsSync(teste) && /toMatchSnapshot|toThrowErrorMatchingSnapshot/.test(readFileSync(teste, 'utf8'))
+  }
+
+  // G10: o knip só olha código; aqui o resto de src/ (CSS, JSON, imagem) precisa de um import, de ser citado
+  // pelo nome num CSS ou HTML, ou num teste que lê arquivos e está na mesma pasta ou acima. Snapshot de um teste
+  // que existe e README.md também valem. Arquivo oculto não conta.
+  // shortcut: o teste é julgado por citar o nome, não por abrir aquele arquivo; seguir o caminho lido se um
+  // arquivo morto escapar assim.
   function soltos() {
     return ['api', 'web'].flatMap((pasta) => {
       const todos = readdirSync(path.join(ROOT, pasta, 'src'), { recursive: true })
@@ -366,11 +393,21 @@ export function fronteiras(ROOT, codigo) {
         .filter((arquivo) => /\.(css|html)$/i.test(arquivo) && existsSync(path.join(ROOT, arquivo)))
         .map((arquivo) => readFileSync(path.join(ROOT, arquivo), 'utf8'))
         .join('\n')
+      const testes = leitores(fontes)
+      const lido = (arquivo) => {
+        const nome = path.basename(arquivo)
+        return testes.some(
+          (t) => arquivo.startsWith(t.pasta) && t.textos.some((x) => x === nome || x.endsWith(`/${nome}`)),
+        )
+      }
       return todos.filter((arquivo) => {
         const solto =
           !fontes.includes(arquivo) &&
           !importados.has(path.join(ROOT, arquivo)) &&
-          !paginas.includes(path.basename(arquivo))
+          !paginas.includes(path.basename(arquivo)) &&
+          path.basename(arquivo) !== 'README.md' &&
+          !snapshotDeTeste(arquivo) &&
+          !lido(arquivo)
         if (solto) console.log(`${arquivo}: arquivo que ninguém importa`)
         return solto
       })
@@ -388,11 +425,30 @@ export function fronteiras(ROOT, codigo) {
     )
   }
 
+  // G10: os __mocks__/x ao lado de um módulo x que um vi.mock sem fábrica troca por eles. O knip não vê esse uso
+  // shortcut: não cobre o __mocks__ da raiz para pacotes (vi.mock('openai')), e o export sem uso dentro do mock
+  // usado passa; conferir os exports contra os do módulo real se isso aparecer.
+  function mocksUsados() {
+    return new Set(
+      [...codigo('api'), ...codigo('web')].flatMap((arquivo) =>
+        imports(ler(arquivo))
+          .filter(
+            ({ no, modulo }) =>
+              no && ts.isCallExpression(no) && /^vi\.(mock|doMock)$/.test(no.expression.getText()) &&
+              no.arguments.length === 1 && modulo.startsWith('.'),
+          )
+          .flatMap(({ modulo }) => arquivosDe(arquivo, modulo))
+          .map((alvo) => path.join(path.dirname(alvo), '__mocks__', path.basename(alvo))),
+      ),
+    )
+  }
+
   const dentro = (arquivos, pasta) => arquivos.filter((arquivo) => arquivo.startsWith(pasta))
   const fora = (arquivos, pasta) => arquivos.filter((arquivo) => !arquivo.startsWith(pasta))
 
   return {
     ciclos,
+    mocksUsados,
     pacotesCitados,
     soltos,
 

@@ -289,6 +289,16 @@ function knip(pasta) {
   return achados
 }
 
+// tira do resultado do knip o "arquivo sem uso" dos mocks que um vi.mock sem fábrica usa
+const semMocks = (violacoes) => {
+  const usados = fronteiras(ROOT, codigo).mocksUsados()
+  return violacoes.filter((arquivo) => {
+    if (!usados.has(arquivo)) return true
+    console.log(`${arquivo}: usado por vi.mock, não conta`)
+    return false
+  })
+}
+
 function semUso() {
   return ['api', 'web'].flatMap((pasta) => {
     const marcados = codigo(pasta).filter((arquivo) => MARCADOR.test(readFileSync(path.join(ROOT, arquivo), 'utf8')))
@@ -301,7 +311,7 @@ function semUso() {
       }),
     )
     return [
-      ...knip(pasta),
+      ...semMocks(knip(pasta)),
       ...marcados,
       ...cegas,
       ...dependenciasSemUso(pasta, pacote),
