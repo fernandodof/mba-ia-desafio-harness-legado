@@ -155,10 +155,15 @@ const CASOS = [
       'api/src/http/zz_gates/d.ts': "export type D = import('../../../node_modules/.prisma/client').User\n",
       'api/src/http/zz_gates/e.ts': "import type { NewUser } from '../../domain/zz_gates'\nexport type E = NewUser\n",
       'api/src/domain/zz_gates.ts': "import type { NewUser } from '../repositories/user-repository'\nexport type { NewUser }\n",
+      // o repasse como default vale mesmo embrulhado em parênteses ou "as"
+      'api/src/http/zz_gates/f.ts': "export { default } from '../../utils/zz_gates_f'\n",
+      'api/src/utils/zz_gates_f.ts': "import { prisma } from '../repositories/prisma'\nexport default (prisma)\n",
+      'api/src/http/zz_gates/g.ts': "export { default } from '../../utils/zz_gates_g'\n",
+      'api/src/utils/zz_gates_g.ts': "import { prisma } from '../repositories/prisma'\nexport default prisma as unknown\n",
       // chegar aos dados pelos serviços montados é o caminho certo
       'api/src/http/zz_gates/limpo.ts': "// from '@prisma/client'\nexport { authService } from '../../container'\n",
     },
-    linhas: ['a.ts', 'b.ts', 'c.test.ts', 'd.ts', 'e.ts'].map((nome) => `G4 api/src/http/zz_gates/${nome}`),
+    linhas: ['a.ts', 'b.ts', 'c.test.ts', 'd.ts', 'e.ts', 'f.ts', 'g.ts'].map((nome) => `G4 api/src/http/zz_gates/${nome}`),
     proibidas: ['G4 api/src/http/zz_gates/limpo.ts'],
   },
   {
@@ -170,9 +175,10 @@ const CASOS = [
       'api/src/services/zz_gates/d.test.ts': teste("it('x', async () => expect(await import('../../http/errors')).toBeDefined())"),
       'api/src/services/zz_gates/e.ts': "export type { E } from '../../utils/zz_gates'\n",
       'api/src/utils/zz_gates.ts': "export type { Request as E } from 'express'\n",
+      'api/src/services/zz_gates/f.js': '/** @param {Express.Request} req */\nexport const f = (req) => req\n',
       'api/src/services/zz_gates/limpo.ts': "// Express.Request\nexport { HttpError } from '../../domain/errors'\n",
     },
-    linhas: ['a.ts', 'b.ts', 'c.ts', 'd.test.ts', 'e.ts'].map((nome) => `G6 api/src/services/zz_gates/${nome}`),
+    linhas: ['a.ts', 'b.ts', 'c.ts', 'd.test.ts', 'e.ts', 'f.js'].map((nome) => `G6 api/src/services/zz_gates/${nome}`),
     proibidas: ['G6 api/src/services/zz_gates/limpo.ts'],
   },
   {

@@ -21,6 +21,16 @@ export function fronteiras(ROOT, codigo) {
     ts.forEachChild(no, (filho) => percorrer(filho, visitar))
   }
 
+  // em .js o JSDoc dá tipo ao código, então o que está dentro dele também conta
+  function percorrerComDoc(sf, visitar) {
+    const js = /\.[mc]?jsx?$/i.test(sf.fileName)
+    const comDoc = (no) => {
+      if (js) for (const doc of no.jsDoc ?? []) percorrer(doc, comDoc)
+      visitar(no)
+    }
+    percorrer(sf, comDoc)
+  }
+
   // parênteses, "as", "!" e afins não mudam o valor
   const envolve = (no) =>
     ts.isParenthesizedExpression(no) ||
@@ -88,10 +98,7 @@ export function fronteiras(ROOT, codigo) {
     const citar = (no, alvo) => {
       if (texto(alvo)) achados.push({ no, modulo: texto(alvo) })
     }
-    // em .js o JSDoc dá tipo ao código, então import() e @import dentro dele contam
-    const js = /\.[mc]?jsx?$/i.test(sf.fileName)
     const visitar = (no) => {
-      if (js) for (const doc of no.jsDoc ?? []) percorrer(doc, visitar)
       if (ts.isImportDeclaration(no) || ts.isExportDeclaration(no) || ts.isJSDocImportTag(no)) citar(no, no.moduleSpecifier)
       else if (ts.isExternalModuleReference(no)) citar(no, no.expression)
       else if (ts.isImportTypeNode(no) && ts.isLiteralTypeNode(no.argument)) citar(no, no.argument.literal)
@@ -108,7 +115,7 @@ export function fronteiras(ROOT, codigo) {
         achados.push({ no, modulo: /^[./]/.test(caminho) ? caminho : `./${caminho}` })
       }
     }
-    percorrer(sf, visitar)
+    percorrerComDoc(sf, visitar)
     for (const ref of sf.typeReferenceDirectives) achados.push({ modulo: ref.fileName })
     for (const ref of sf.referencedFiles) achados.push({ modulo: `./${ref.fileName}` })
     return achados
@@ -231,7 +238,11 @@ export function fronteiras(ROOT, codigo) {
     for (const s of sf.statements) {
       if (ts.isExportDeclaration(s) && !s.moduleSpecifier) {
         for (const e of s.exportClause?.elements ?? []) exportados.add((e.propertyName ?? e.name).text)
-      } else if (ts.isExportAssignment(s) && ts.isIdentifier(s.expression)) exportados.add(s.expression.text)
+      } else if (ts.isExportAssignment(s)) {
+        let valor = s.expression
+        while (envolve(valor)) valor = valor.expression
+        if (ts.isIdentifier(valor)) exportados.add(valor.text)
+      }
     }
     return imports(sf).filter(({ no }) => {
       if (!no) return false
@@ -273,7 +284,7 @@ export function fronteiras(ROOT, codigo) {
   // os tipos do Express e do Multer também são globais (Express.Request, Express.Multer.File), sem import
   function usaExpressGlobal(sf) {
     const achados = []
-    percorrer(sf, (no) => {
+    percorrerComDoc(sf, (no) => {
       if (!ts.isIdentifier(no) || no.text !== 'Express') return
       const pai = no.parent
       if (
