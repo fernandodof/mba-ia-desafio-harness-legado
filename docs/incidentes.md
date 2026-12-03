@@ -69,3 +69,21 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** o subagente do Claude Code que fez `derrubar` preservar PIDs não reconhecidos (commit `048d3da`) deixou `subir` seguir e sobrescrevê-los, anotando isso só num comentário. Com a pasta movida e a cópia no ar, os processos antigos ficavam órfãos, sem registro. Uma revisão percebeu.
 - **Mudança no harness:** `subir` falha enquanto restar grupo não reconhecido, e `subir` e `derrubar` avisam o projeto Compose antigo gravado em `.balcao/`, sem tocá-lo.
 - **Commit:** `e1a9e218ad61e86084cf8354de18162b1412c36c`
+
+## 2026-12-03: gate de tipos passava sem ler parte do código
+
+- **O que aconteceu:** o subagente do Claude Code que escreveu `scripts/gates.mjs` (commit `0c4f4ee`) confiou no `tsc` com o `tsconfig.json` das aplicações. Erro de tipo em `.d.ts` nosso (`skipLibCheck`) e em arquivo que o `tsc` não lê (pasta oculta, `jspm_packages`, `x.tsx` ao lado de `x.ts`) passava. Uma revisão percebeu.
+- **Mudança no harness:** G1 roda o `tsc` também com `skipLibCheck` desligado e acusa todo arquivo TypeScript fora de `--listFilesOnly`.
+- **Commit:** `d940b398ce3b8b312ddef2a38f1d75ca3242cb23`
+
+## 2026-12-03: supressões e arquivos escapavam do lint
+
+- **O que aconteceu:** o mesmo subagente (commit `0c4f4ee`) supôs que `ban-ts-comment` pegava toda supressão e que `--no-ignore` fazia o oxlint ler tudo. `/// @ts-nocheck` e `// @TS-NOCHECK` calavam erros de tipo, um `.gitignore` escondia arquivos do lint e import sem uso em `.d.ts` não era acusado. Uma revisão percebeu.
+- **Mudança no harness:** G2 passa os arquivos um a um ao oxlint e confere a contagem, procura supressões em qualquer caixa e lê os imports dos `.d.ts` por uma cópia `.ts`.
+- **Commit:** `a7c44ed09cc74b1c3a61377e893a65ec7303ed83`
+
+## 2026-12-03: gate de testes aceitava teste pulado e apontava o arquivo errado
+
+- **O que aconteceu:** o mesmo subagente (commit `0c4f4ee`) olhava só o código de saída do vitest e o status por arquivo. `it.skip` e `it.todo` com corpo que falha passavam, e erro não tratado saía como `G3 api/vitest.config.mts` ou sumia se outro teste falhasse. Uma revisão percebeu.
+- **Mudança no harness:** `scripts/gates-reporter.mjs` exige que cada teste tenha passado e atribui o erro não tratado ao arquivo; teste que o vitest não roda também é violação.
+- **Commit:** `0600540f00d55007f836e8074333171fbcbb181f`

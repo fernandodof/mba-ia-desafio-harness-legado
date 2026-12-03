@@ -1,0 +1,179 @@
+// Autoteste do comando de gates: node scripts/gates-teste.mjs
+// Planta cada caso, roda os gates, exige a linha "ID arquivo" e apaga o que criou.
+// Só roda com o git status limpo e nunca mexe em arquivo que já existia.
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+
+const teste = (corpo) => `import { expect, it } from 'vitest'\n${corpo}\n`
+const comAny = 'export const x: any = 1\n'
+const erroDeTipo = "export const n: number = 'muitos'\n"
+
+// cada caso: arquivos plantados, linhas exigidas e (opcional) linhas proibidas
+const CASOS = [
+  {
+    nome: 'supressões de tipo em qualquer forma que o TypeScript aceita',
+    arquivos: {
+      'api/src/zz_gates/a.ts': `/// @ts-nocheck\n${erroDeTipo}`,
+      'web/src/zz_gates/b.ts': `// @TS-NOCHECK\n${erroDeTipo}`,
+      'web/src/zz_gates/c.ts': `/* @ts-ignore */\n${erroDeTipo}`,
+      'api/prisma/zz_gates.ts': `//@Ts-NoCheck\n${erroDeTipo}`,
+    },
+    linhas: [
+      'G2 api/src/zz_gates/a.ts',
+      'G2 web/src/zz_gates/b.ts',
+      'G2 web/src/zz_gates/c.ts',
+      'G2 api/prisma/zz_gates.ts',
+    ],
+  },
+  {
+    nome: 'erro de tipo em .d.ts nosso',
+    arquivos: {
+      'web/src/zz_gates.d.ts': 'export type T = NaoExiste\n',
+      'api/src/zz_gates.d.ts': "import type { X } from './nao-existe'\nexport type T = X\n",
+    },
+    linhas: ['G1 web/src/zz_gates.d.ts', 'G1 api/src/zz_gates.d.ts'],
+  },
+  {
+    nome: 'import sem uso e any em .d.ts',
+    arquivos: {
+      'api/src/zz_gates.d.ts': "import type { Role } from './domain/ticket'\nexport type T = number\n",
+      'web/src/zz_gates.d.ts': 'export type T = any\n',
+    },
+    linhas: ['G2 api/src/zz_gates.d.ts', 'G2 web/src/zz_gates.d.ts'],
+  },
+  {
+    nome: 'arquivos que o tsc não lê',
+    arquivos: {
+      'api/src/.zz_gates/a.ts': erroDeTipo,
+      'api/src/jspm_packages/zz_gates.ts': erroDeTipo,
+      'web/src/zz_gates/x.ts': 'export const a = 1\n',
+      'web/src/zz_gates/x.tsx': erroDeTipo,
+    },
+    linhas: ['G1 api/src/.zz_gates/a.ts', 'G1 api/src/jspm_packages/zz_gates.ts', 'G1 web/src/zz_gates/x.tsx'],
+  },
+  {
+    nome: 'arquivos escondidos do lint por .gitignore',
+    arquivos: {
+      'web/src/zz_gates/.gitignore': '*\n',
+      'web/src/zz_gates/a.ts': comAny,
+      'api/src/.balcao/zz_gates.ts': comAny,
+    },
+    linhas: ['G2 web/src/zz_gates/a.ts', 'G2 api/src/.balcao/zz_gates.ts'],
+  },
+  {
+    nome: 'teste que o vitest não encontra',
+    arquivos: { 'api/src/node_modules/zz_gates.test.ts': teste("it('x', () => expect(1).toBe(2))") },
+    linhas: ['G3 api/src/node_modules/zz_gates.test.ts'],
+  },
+  {
+    nome: 'erro não tratado aponta o arquivo de teste, mesmo com outro teste falhando',
+    arquivos: {
+      'api/src/zz_gates/a.test.ts': teste("it('x', () => { void Promise.reject(new Error('solto')) })"),
+      'api/src/zz_gates/b.test.ts': teste(
+        "it('x', async () => { setTimeout(() => { throw new Error('tarde') }); await new Promise((r) => setTimeout(r, 20)) })",
+      ),
+      'api/src/zz_gates/c.test.ts': teste("it('x', () => expect(1).toBe(2))"),
+    },
+    linhas: ['G3 api/src/zz_gates/a.test.ts', 'G3 api/src/zz_gates/b.test.ts', 'G3 api/src/zz_gates/c.test.ts'],
+    proibidas: ['G3 api/vitest.config.mts'],
+  },
+  {
+    nome: 'teste pulado, todo ou it.fails não conta como passar',
+    arquivos: {
+      'api/src/zz_gates/a.test.ts': teste("it.skip('x', () => expect(1).toBe(2))"),
+      'api/src/zz_gates/b.test.ts': teste("it('ok', () => {})\nit.todo('x', () => expect(1).toBe(2))"),
+      'api/src/zz_gates/c.test.ts': teste("it.fails('x', () => expect(1).toBe(2))"),
+    },
+    linhas: ['G3 api/src/zz_gates/a.test.ts', 'G3 api/src/zz_gates/b.test.ts', 'G3 api/src/zz_gates/c.test.ts'],
+  },
+]
+
+const criados = []
+const pastas = []
+let filho
+
+function plantar(arquivos) {
+  for (const [relativo, conteudo] of Object.entries(arquivos)) {
+    const arquivo = path.join(ROOT, relativo)
+    if (existsSync(arquivo)) throw new Error(`já existe, não vou sobrescrever: ${relativo}`)
+    const novas = []
+    for (let d = path.dirname(arquivo); !existsSync(d); d = path.dirname(d)) novas.unshift(d)
+    for (const d of novas) {
+      mkdirSync(d)
+      pastas.push(d)
+    }
+    writeFileSync(arquivo, conteudo, { flag: 'wx' })
+    criados.push(arquivo)
+  }
+}
+
+function limpar() {
+  for (const arquivo of criados.splice(0)) rmSync(arquivo, { force: true })
+  for (const pasta of pastas.splice(0).reverse()) {
+    try {
+      rmdirSync(pasta) // só apaga pasta vazia
+    } catch (err) {
+      console.error(`ficou para trás: ${pasta} (${err.code})`)
+    }
+  }
+}
+
+// grupo próprio: na interrupção, encerra os gates e as ferramentas que eles abriram, e nada além
+function gates() {
+  return new Promise((resolve, reject) => {
+    let saida = ''
+    filho = spawn(process.execPath, ['scripts/gates.mjs'], { cwd: ROOT, detached: true })
+    for (const fluxo of [filho.stdout, filho.stderr]) fluxo.setEncoding('utf8').on('data', (d) => (saida += d))
+    filho.on('error', reject)
+    filho.on('close', (codigo) => {
+      filho = undefined
+      resolve({ codigo, saida, linhas: saida.split('\n') })
+    })
+  })
+}
+
+for (const [sinal, codigo] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+  process.on(sinal, () => {
+    if (filho) process.kill(-filho.pid, 'SIGKILL')
+    limpar()
+    process.exit(codigo)
+  })
+}
+
+const sujo = execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' })
+if (sujo) {
+  console.error(`Precisa de git status limpo. Nada foi alterado.\n${sujo}`)
+  process.exit(2)
+}
+
+const base = await gates()
+if (base.codigo !== 0) {
+  console.error(`${base.saida}\nOs gates falham sem nada plantado; o autoteste não vale.`)
+  process.exit(1)
+}
+
+let falhas = 0
+for (const { nome, arquivos, linhas, proibidas = [] } of CASOS) {
+  let r
+  try {
+    plantar(arquivos)
+    r = await gates()
+  } finally {
+    limpar()
+  }
+  const problemas = [
+    ...(r.codigo === 1 ? [] : [`saiu com código ${r.codigo}`]),
+    ...linhas.filter((l) => !r.linhas.includes(l)).map((l) => `faltou: ${l}`),
+    ...proibidas.filter((l) => r.linhas.includes(l)).map((l) => `não devia ter: ${l}`),
+  ]
+  console.log(`${problemas.length ? 'FALHOU' : 'ok'}  ${nome}`)
+  for (const p of problemas) console.log(`        ${p}`)
+  if (problemas.length) falhas++
+}
+
+console.log(falhas ? `\n${falhas} caso(s) falharam.` : '\nAutoteste dos gates OK.')
+process.exitCode = falhas ? 1 : 0
