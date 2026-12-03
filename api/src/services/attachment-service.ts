@@ -1,9 +1,8 @@
 import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
-import type { Request } from 'express'
 import { settings } from '../config/settings'
-import { HttpError } from '../http/errors'
+import { HttpError } from '../domain/errors'
 import { CurrentUser } from '../domain/ticket'
 import { AttachmentRepository } from '../repositories/attachment-repository'
 import { TicketService } from './ticket-service'
@@ -11,17 +10,17 @@ import { TicketService } from './ticket-service'
 const MAX_SIZE = 5 * 1024 * 1024
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'application/pdf', 'text/plain']
 
+type UploadedFile = { originalname: string; mimetype: string; size: number; buffer: Buffer }
+
 export class AttachmentService {
   constructor(
     private attachments: AttachmentRepository,
     private tickets: TicketService,
   ) {}
 
-  async upload(req: Request, ticketId: string) {
-    const { user } = req as Request & { user: CurrentUser }
+  async upload(user: CurrentUser, ticketId: string, file?: UploadedFile) {
     await this.tickets.getById(user, ticketId)
 
-    const file = req.file
     if (!file) {
       throw new HttpError(422, 'validation_error', 'Envie o arquivo no campo file')
     }

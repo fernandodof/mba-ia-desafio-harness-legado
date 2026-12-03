@@ -300,6 +300,50 @@ GET /api/attachments/<uuid>/download
 POST /api/tickets/<chamado>/attachments
 201 {"createdAt":"<data>","id":"<uuid>","mimeType":"application/pdf","originalName":"segundo.pdf","sizeBytes":8,"storedName":"<uuid>.pdf","ticketId":"<chamado>","uploaderId":"<cliente>"}
 
+## upload sem token com campo errado
+POST /api/tickets/<chamado>/attachments
+401 {"error":"unauthorized","message":"Token ausente"}
+
+## upload por outro cliente
+POST /api/tickets/<chamado>/attachments
+404 {"error":"not_found","message":"Chamado não encontrado"}
+
+## upload sem arquivo por outro cliente
+POST /api/tickets/<chamado>/attachments
+404 {"error":"not_found","message":"Chamado não encontrado"}
+
+## upload de tipo não suportado por outro cliente
+POST /api/tickets/<chamado>/attachments
+404 {"error":"not_found","message":"Chamado não encontrado"}
+
+## upload com campo errado por outro cliente
+POST /api/tickets/<chamado>/attachments
+422 {"error":"validation_error","message":"Unexpected file field"}
+
+## resposta por outro cliente
+POST /api/tickets/<chamado>/replies
+404 {"error":"not_found","message":"Chamado não encontrado"}
+
+## resposta vazia por outro cliente
+POST /api/tickets/<chamado>/replies
+404 {"error":"not_found","message":"Chamado não encontrado"}
+
+## detalhe inexistente pelo atendente
+GET /api/tickets/<uuid>
+404 {"error":"not_found","message":"Chamado não encontrado"}
+
+## resolver inexistente
+POST /api/tickets/<uuid>/resolve
+404 {"error":"not_found","message":"Chamado não encontrado"}
+
+## sugestão sem token
+POST /api/tickets/<chamado>/suggest-reply
+401 {"error":"unauthorized","message":"Token ausente"}
+
+## sugestão do admin
+POST /api/tickets/<chamado>/suggest-reply
+200 {"suggestion":"Olá, Base! Recebemos o seu chamado \"Fatura em dobro, urgente\" e a nossa equipe já está analisando."}
+
 ## detalhe com resposta e anexos
 GET /api/tickets/<chamado>
 200 {"assigneeId":"<agente>","attachments":[{"createdAt":"<data>","id":"<uuid>","mimeType":"text/plain","originalName":"relatÃ³rio.txt","sizeBytes":8,"storedName":"<uuid>.txt","ticketId":"<chamado>","uploaderId":"<cliente>"},{"createdAt":"<data>","id":"<uuid>","mimeType":"application/pdf","originalName":"segundo.pdf","sizeBytes":8,"storedName":"<uuid>.pdf","ticketId":"<chamado>","uploaderId":"<cliente>"}],"category":"billing","createdAt":"<data>","customerId":"<cliente>","description":"Paguei duas vezes a mesma fatura.","id":"<chamado>","priority":"urgent","replies":[{"author":{"id":"<agente>","name":"Ana Atendente","role":"agent"},"authorId":"<agente>","body":"Estamos vendo.","createdAt":"<data>","id":"<uuid>","ticketId":"<chamado>"}],"status":"in_progress","title":"Fatura em dobro, urgente","triageStatus":"done","updatedAt":"<data>"}
@@ -352,6 +396,16 @@ GET /api/stats
 GET /api/stats
 401 {"error":"unauthorized","message":"Token ausente"}
 
+## upload com aspas no nome
+POST /api/tickets/<chamado>/attachments
+201 {"createdAt":"<data>","id":"<uuid>","mimeType":"text/plain","originalName":"a \"b\" Ã§.txt","sizeBytes":8,"storedName":"<uuid>.txt","ticketId":"<chamado>","uploaderId":"<agente>"}
+
+## download com aspas, pelo admin
+GET /api/attachments/<uuid>/download
+200 "conteudo"
+content-type: text/plain
+content-disposition: attachment; filename="a b __.txt"; filename*=UTF-8''a%20%22b%22%20%C3%83%C2%A7.txt
+
 ## banco fora: health
 GET /api/health
 503 {"error":"db_unavailable","message":"Banco de dados não responde"}
@@ -366,4 +420,36 @@ GET /api/tickets
 
 ## banco fora: estatísticas
 GET /api/stats
+500 {"error":"internal_error","message":"Erro interno"}
+
+## banco fora: me
+GET /api/auth/me
+500 {"error":"internal_error","message":"Erro interno"}
+
+## banco fora: cadastro válido
+POST /api/auth/register
+500 {"error":"internal_error","message":"Erro interno"}
+
+## banco fora: cadastro inválido
+POST /api/auth/register
+422 {"error":"validation_error","message":"Invalid input: expected string, received undefined"}
+
+## banco fora: login inválido
+POST /api/auth/login
+422 {"error":"validation_error","message":"Invalid input: expected string, received undefined"}
+
+## banco fora: detalhe
+GET /api/tickets/<uuid>
+500 {"error":"internal_error","message":"Erro interno"}
+
+## banco fora: sugestão
+POST /api/tickets/<uuid>/suggest-reply
+500 {"error":"internal_error","message":"Erro interno"}
+
+## banco fora: upload
+POST /api/tickets/<uuid>/attachments
+500 {"error":"internal_error","message":"Erro interno"}
+
+## banco fora: download
+GET /api/attachments/<uuid>/download
 500 {"error":"internal_error","message":"Erro interno"}

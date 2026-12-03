@@ -13,7 +13,7 @@ const teste = (corpo) => `import { expect, it } from 'vitest'\n${corpo}\n`
 const comAny = 'export const x: any = 1\n'
 const erroDeTipo = "export const n: number = 'muitos'\n"
 
-// cada caso: arquivos plantados, linhas exigidas e (opcional) linhas proibidas
+// cada caso: arquivos plantados, linhas exigidas e (opcionais) linhas proibidas e trechos exigidos na saída
 const CASOS = [
   {
     nome: 'supressões de tipo em qualquer forma que o TypeScript aceita',
@@ -147,6 +147,43 @@ const CASOS = [
     proibidas: ['G7 api/src/integrations/zz_gates.ts'],
   },
   {
+    nome: 'http alcançando Prisma ou repositório',
+    arquivos: {
+      'api/src/http/zz_gates/a.ts': "export * from '../../repositories/user-repository'\n",
+      'api/src/http/zz_gates/b.ts': "export type B = typeof import('@prisma/client/runtime/library')\n",
+      'api/src/http/zz_gates/c.test.ts': teste("it('x', async () => expect(await import('../../Repositories/prisma')).toBeDefined())"),
+      'api/src/http/zz_gates/d.ts': "export type D = import('../../../node_modules/.prisma/client').User\n",
+      'api/src/http/zz_gates/e.ts': "import type { NewUser } from '../../domain/zz_gates'\nexport type E = NewUser\n",
+      'api/src/domain/zz_gates.ts': "import type { NewUser } from '../repositories/user-repository'\nexport type { NewUser }\n",
+      // o repasse como default vale mesmo embrulhado em parênteses ou "as"
+      'api/src/http/zz_gates/f.ts': "export { default } from '../../utils/zz_gates_f'\n",
+      'api/src/utils/zz_gates_f.ts': "import { prisma } from '../repositories/prisma'\nexport default (prisma)\n",
+      'api/src/http/zz_gates/g.ts': "export { default } from '../../utils/zz_gates_g'\n",
+      'api/src/utils/zz_gates_g.ts': "import { prisma } from '../repositories/prisma'\nexport default prisma as unknown\n",
+      // chegar aos dados pelos serviços montados é o caminho certo
+      'api/src/http/zz_gates/limpo.ts': "// from '@prisma/client'\nexport { authService } from '../../container'\n",
+    },
+    linhas: ['a.ts', 'b.ts', 'c.test.ts', 'd.ts', 'e.ts', 'f.ts', 'g.ts'].map((nome) => `G4 api/src/http/zz_gates/${nome}`),
+    proibidas: ['G4 api/src/http/zz_gates/limpo.ts'],
+    // a mensagem diz por qual arquivo o acesso passa
+    trechos: ['[repasse: api/src/domain/zz_gates.ts]'],
+  },
+  {
+    nome: 'serviço conhecendo Express, Multer ou http/, mesmo só tipos',
+    arquivos: {
+      'api/src/services/zz_gates/a.ts': "import type { Request } from 'express-serve-static-core'\nexport type A = Request\n",
+      'api/src/services/zz_gates/b.ts': "export type B = typeof import('multer')\n",
+      'api/src/services/zz_gates/c.ts': 'export type C = Express.Multer.File\n',
+      'api/src/services/zz_gates/d.test.ts': teste("it('x', async () => expect(await import('../../http/errors')).toBeDefined())"),
+      'api/src/services/zz_gates/e.ts': "export type { E } from '../../utils/zz_gates'\n",
+      'api/src/utils/zz_gates.ts': "export type { Request as E } from 'express'\n",
+      'api/src/services/zz_gates/f.js': '/** @param {Express.Request} req */\nexport const f = (req) => req\n',
+      'api/src/services/zz_gates/limpo.ts': "// Express.Request\nexport { HttpError } from '../../domain/errors'\n",
+    },
+    linhas: ['a.ts', 'b.ts', 'c.ts', 'd.test.ts', 'e.ts', 'f.js'].map((nome) => `G6 api/src/services/zz_gates/${nome}`),
+    proibidas: ['G6 api/src/services/zz_gates/limpo.ts'],
+  },
+  {
     nome: 'front importando de api/, mesmo só tipos',
     arquivos: {
       'web/src/zz_gates/a.ts': "export * from '../../../api/src/domain/ticket'\n",
@@ -231,7 +268,7 @@ if (base.codigo !== 0) {
 }
 
 let falhas = 0
-for (const { nome, arquivos, linhas, proibidas = [] } of CASOS) {
+for (const { nome, arquivos, linhas, proibidas = [], trechos = [] } of CASOS) {
   let r
   try {
     plantar(arquivos)
@@ -243,6 +280,7 @@ for (const { nome, arquivos, linhas, proibidas = [] } of CASOS) {
     ...(r.codigo === 1 ? [] : [`saiu com código ${r.codigo}`]),
     ...linhas.filter((l) => !r.linhas.includes(l)).map((l) => `faltou: ${l}`),
     ...proibidas.filter((l) => r.linhas.includes(l)).map((l) => `não devia ter: ${l}`),
+    ...trechos.filter((t) => !r.saida.includes(t)).map((t) => `faltou na saída: ${t}`),
   ]
   console.log(`${problemas.length ? 'FALHOU' : 'ok'}  ${nome}`)
   for (const p of problemas) console.log(`        ${p}`)

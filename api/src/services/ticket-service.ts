@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { HttpError } from '../http/errors'
+import { HttpError } from '../domain/errors'
 import { CurrentUser, Ticket, TICKET_STATUSES, TicketStatus } from '../domain/ticket'
 import { TicketRepository } from '../repositories/ticket-repository'
 import { ReplyRepository } from '../repositories/reply-repository'
