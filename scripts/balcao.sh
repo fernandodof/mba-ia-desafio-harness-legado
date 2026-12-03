@@ -153,10 +153,7 @@ subir() {
   done
 
   rodando=$(compose ps -q --status running db)
-  if [ -z "$rodando" ]; then
-    ! porta_ocupada "$DB_PORT" || falhar "porta $DB_PORT ocupada por um programa que não é o banco desta cópia (ou apague $ESTADO/portas para escolher outras)"
-    : >"$ESTADO/banco-iniciado"
-  fi
+  [ -n "$rodando" ] || ! porta_ocupada "$DB_PORT" || falhar "porta $DB_PORT ocupada por um programa que não é o banco desta cópia (ou apague $ESTADO/portas para escolher outras)"
   compose up -d db
   i=0
   until compose exec -T db pg_isready -q -h localhost -U balcao; do
@@ -199,13 +196,9 @@ subir() {
 
 derrubar() {
   parar
-  if [ -f "$ESTADO/banco-iniciado" ]; then
-    identificar
-    compose down # sem -v: os dados ficam no volume
-    rm -f "$ESTADO/banco-iniciado"
-  else
-    echo "banco: esta subida não o iniciou; nada a fazer"
-  fi
+  identificar # o projeto vem do caminho, nunca de .balcao/: não alcança o banco de outra cópia
+  echo "banco: derrubando o projeto Compose $PROJETO (os dados ficam no volume)"
+  compose down || falhar "o Docker não derrubou o projeto $PROJETO; o banco pode continuar no ar: rode derrubar de novo"
   if [ -n "$RESTOU" ]; then
     echo "Derrubada incompleta: os processos dos avisos acima continuam vivos."
   else
