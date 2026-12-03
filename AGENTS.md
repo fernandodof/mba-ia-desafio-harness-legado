@@ -5,12 +5,14 @@ Balcão: central de chamados. API (Express + Prisma + Postgres), worker de triag
 Na raiz:
 ```bash
 bash scripts/balcao.sh subir      # banco, npm ci, migrations, seed, API, worker e front; pode repetir
-bash scripts/balcao.sh derrubar   # encerra o que a subida desta cópia iniciou; os dados ficam
+bash scripts/balcao.sh derrubar   # encerra os processos e o banco desta cópia; os dados ficam
 ```
-`derrubar` não mata processo que não reconhece: avisa o PID, e você relata.
-A subida informa endereços, banco, anexos e a pasta dos logs (`.balcao/`). Banco que já estava no ar antes dela continua no ar. A configuração vem de `api/.env`: a subida ignora essas variáveis exportadas no terminal.
-API (http://localhost:4000, saúde em `/api/health`) e front (http://localhost:5173) recarregam sozinhos. Mudou o worker, o `schema.prisma` ou uma dependência? Rode `subir` de novo.
-As portas 4000, 5173 e 5432 são fixas: só uma cópia sobe por vez. A IA é fake por padrão: nela, `[falha-ia]` no título faz a triagem falhar.
+`derrubar` não mata processo que não reconhece: avisa o PID, e você relata. `subir` para enquanto restar um desses.
+A subida informa endereços, banco, anexos e a pasta dos logs (`.balcao/`).
+Cada cópia (clone ou worktree) tem portas, banco (projeto Compose e volume próprios), anexos (`.balcao/uploads`) e worker seus, definidos pelo caminho da pasta: use os endereços que a subida informar, não 4000/5173. As portas ficam em `.balcao/portas`; apague o arquivo só para escolher outras.
+Antes de remover uma cópia (o volume do banco sobrevive à pasta, os anexos não), rode nela `bash scripts/balcao.sh derrubar` e depois `docker compose -p <projeto que ele informar> down -v`, que apaga os dados dela.
+A subida define `DATABASE_URL`, `UPLOAD_DIR`, `PORT`, `CORS_ORIGIN` e a URL da API no front, vencendo `api/.env`; o resto (IA, JWT, intervalo do worker) vem de `api/.env`. Essas variáveis exportadas no terminal são ignoradas. Comandos npm rodados à mão usam `api/.env`, não o banco da cópia.
+API (saúde em `/api/health`) e front recarregam sozinhos. Mudou o worker, o `schema.prisma` ou uma dependência? Rode `subir` de novo. A IA é fake por padrão: nela, `[falha-ia]` no título faz a triagem falhar.
 Não encerre processo que você não iniciou: se uma porta estiver ocupada, avise.
 
 ## Verificar
@@ -18,8 +20,8 @@ Ainda não há comando de gates nem hook. O que existe:
 - `cd api && npm test`: testes unitários (`api/src/**/*.test.ts`), sem banco.
 - `cd api && npx tsc --noEmit` e `cd web && npx tsc --noEmit`: tipos.
 - `cd web && npm run build`: build do front.
-- `cd blackbox && npm ci && npm test`: contrato da API; exige API e worker no ar. Grava dados no banco. Outro endereço: variável `API_URL`.
-- `node linha-de-base/conferir.mjs`: compara status e corpo do que a suíte não cobre com o código original; mesmas exigências. Diferença é regressão: não regrave para passar.
+- `cd blackbox && npm ci && npm test`: contrato da API; exige API e worker no ar. Grava dados no banco. Passe a API da cópia em `API_URL=<endereço informado pela subida>` (sem ela, vai em http://localhost:4000).
+- `API_URL=<endereço> node linha-de-base/conferir.mjs`: compara status e corpo do que a suíte não cobre com o código original; mesmas exigências. Diferença é regressão: não regrave para passar.
 
 Os testes em `api/test/integration/` ficam fora desta lista: um deles falha de forma intermitente. Eles apagam os dados do banco de `DATABASE_URL_TEST` (`balcao_test`): nunca aponte para `balcao`.
 
@@ -32,7 +34,7 @@ Os testes em `api/test/integration/` ficam fora desta lista: um deles falha de f
 São o alvo para código novo. Nada as verifica ainda e o código atual viola algumas: não as copie dele.
 - `api/src/http/` não importa `@prisma/client` nem `api/src/repositories/`.
 - `api/src/services/` não importa `express`, `multer` nem `api/src/http/`, nem só tipos.
-- `process.env` só em `api/src/config/`; em `web/src/`, `import.meta.env` só em `web/src/config/` (a criar).
+- `process.env` só em `api/src/config/`; em `web/src/`, `import.meta.env` só em `web/src/config/`.
 - `openai` só é importado em `api/src/integrations/`.
 - `web/` não importa nada de `api/`, nem só tipos.
 - Sem import circular; sem arquivo, export ou dependência sem uso; sem `any` explícito.
