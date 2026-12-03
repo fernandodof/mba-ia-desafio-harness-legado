@@ -1,8 +1,9 @@
 // Autoteste do comando de gates: node scripts/gates-teste.mjs
 // Planta cada caso, roda os gates, exige a linha "ID arquivo" e apaga o que criou.
 // Só roda com o git status limpo e nunca mexe em arquivo que já existia.
-import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -173,6 +174,65 @@ for (const { nome, arquivos, linhas, proibidas = [] } of CASOS) {
   console.log(`${problemas.length ? 'FALHOU' : 'ok'}  ${nome}`)
   for (const p of problemas) console.log(`        ${p}`)
   if (problemas.length) falhas++
+}
+
+// o pre-commit julga o índice, não a pasta de trabalho; um índice temporário deixa o do repositório intacto
+const temp = mkdtempSync(path.join(tmpdir(), 'balcao-gates-teste-'))
+const git = { cwd: ROOT, env: { ...process.env, GIT_INDEX_FILE: path.join(temp, 'index') }, encoding: 'utf8' }
+const NOVO = 'api/src/zz_gates_hook.ts'
+const noIndiceENaPasta = (noIndice, naPasta) => () => {
+  plantar({ [NOVO]: noIndice })
+  execFileSync('git', ['add', NOVO], git)
+  writeFileSync(path.join(ROOT, NOVO), naPasta)
+}
+try {
+  for (const [nome, preparar, esperado, mensagem = ''] of [
+    ['pre-commit barra erro que está no índice e já foi corrigido na pasta', noIndiceENaPasta(erroDeTipo, 'export const n = 1\n'), 1],
+    ['pre-commit ignora erro que está só na pasta', noIndiceENaPasta('export const n = 1\n', erroDeTipo), 0],
+    [
+      'pre-commit ignora arquivo marcado com git add -N, mesmo apagado depois',
+      () => {
+        const marcados = ['api/src/zz_gates_hook.test.ts', 'api/src/zz_gates_apagado.test.ts']
+        plantar(Object.fromEntries(marcados.map((arquivo) => [arquivo, teste("it('x', () => {})")])))
+        execFileSync('git', ['add', '-N', ...marcados], git)
+        rmSync(path.join(ROOT, marcados[1]))
+      },
+      0,
+    ],
+    [
+      'pre-commit barra AGENTS.md com 61 linhas',
+      () => {
+        // o arquivo longo existe só no banco de objetos e no índice temporário
+        const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { ...git, input: 'x\n'.repeat(61) }).trim()
+        execFileSync('git', ['update-index', '--cacheinfo', `100644,${blob},AGENTS.md`], git)
+      },
+      1,
+      'AGENTS.md passou de 60 linhas',
+    ],
+    [
+      'pre-commit barra a remoção do AGENTS.md',
+      () => execFileSync('git', ['update-index', '--force-remove', 'AGENTS.md'], git),
+      1,
+      'falta o AGENTS.md',
+    ],
+  ]) {
+    let r
+    try {
+      execFileSync('git', ['read-tree', 'HEAD'], git)
+      preparar()
+      r = spawnSync('bash', ['.githooks/pre-commit'], git)
+    } finally {
+      limpar()
+    }
+    const ok = r.status === esperado && r.stderr.includes(mensagem)
+    console.log(`${ok ? 'ok' : 'FALHOU'}  ${nome}`)
+    if (!ok) {
+      console.log(`${r.stdout}${r.stderr}`)
+      falhas++
+    }
+  }
+} finally {
+  rmSync(temp, { recursive: true, force: true })
 }
 
 console.log(falhas ? `\n${falhas} caso(s) falharam.` : '\nAutoteste dos gates OK.')

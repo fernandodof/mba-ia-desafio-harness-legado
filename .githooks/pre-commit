@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# pre-commit do Balcão: roda scripts/gates.mjs e bloqueia o commit se algum gate falhar:
+#   G1 tipos (tsc, api e web), G2 lint (oxlint, api e web), G3 testes unitários e os gates que forem acrescentados.
+# Quem ativa é "bash scripts/balcao.sh subir" (git config core.hooksPath .githooks).
+# Verifica o que vai ser commitado (o índice), não a pasta de trabalho: extrai o índice numa pasta temporária
+# e roda os gates lá, sem .git, com o node_modules desta cópia por link.
+# shortcut: dependências e client do Prisma são os instalados, não os do commit; mudou, rode subir antes.
+set -euo pipefail
+
+bloquear() {
+  echo "pre-commit: $* Commit bloqueado." >&2
+  exit 1
+}
+
+ROOT=$(/bin/pwd -P) # o Git roda o hook na raiz da worktree, mesmo com commit feito de uma subpasta
+command -v node >/dev/null || bloquear "falta o node no PATH."
+for pasta in api web; do
+  [ -d "$ROOT/$pasta/node_modules" ] || bloquear "faltam as dependências em $pasta/ (rode: bash scripts/balcao.sh subir)."
+done
+
+COPIA=$(mktemp -d "${TMPDIR:-/tmp}/balcao-commit.XXXXXX")
+trap 'rm -rf "$COPIA"' EXIT
+# extrai a árvore que seria commitada: no índice, arquivo marcado com "git add -N" aparece vazio e não vai no commit
+arvore=$(git write-tree) # lê o GIT_INDEX_FILE do commit (vale para commit parcial e -a)
+GIT_INDEX_FILE="$COPIA/.indice" git read-tree "$arvore"
+GIT_INDEX_FILE="$COPIA/.indice" git checkout-index -a --prefix="$COPIA/"
+[ -f "$COPIA/AGENTS.md" ] || bloquear "falta o AGENTS.md no conteúdo do commit."
+[ "$(awk 'END { print NR }' "$COPIA/AGENTS.md")" -le 60 ] || bloquear "AGENTS.md passou de 60 linhas."
+# o GIT_DIR, o GIT_INDEX_FILE etc. do hook não podem alcançar os gates
+unset $(git rev-parse --local-env-vars)
+for pasta in api web; do
+  ln -s "$ROOT/$pasta/node_modules" "$COPIA/$pasta/node_modules"
+done
+
+echo "pre-commit: tipos (G1), lint (G2) e demais gates sobre o conteúdo do commit"
+node "$COPIA/scripts/gates.mjs" || bloquear "os gates falharam (veja a saída acima)."

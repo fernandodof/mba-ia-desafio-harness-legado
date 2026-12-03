@@ -87,3 +87,39 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** o mesmo subagente (commit `0c4f4ee`) olhava só o código de saída do vitest e o status por arquivo. `it.skip` e `it.todo` com corpo que falha passavam, e erro não tratado saía como `G3 api/vitest.config.mts` ou sumia se outro teste falhasse. Uma revisão percebeu.
 - **Mudança no harness:** `scripts/gates-reporter.mjs` exige que cada teste tenha passado e atribui o erro não tratado ao arquivo; teste que o vitest não roda também é violação.
 - **Commit:** `0600540f00d55007f836e8074333171fbcbb181f`
+
+## 2026-12-03: AGENTS.md commitado com mais de 60 linhas
+
+- **O que aconteceu:** o subagente do Claude Code que descreveu o hook (commit `6973e0e`) encadeou `wc -l` e `git commit` sem conferir o número: o `AGENTS.md` entrou com 61 linhas, acima do limite do `ENUNCIADO.md`, que o próprio arquivo não citava. O próprio subagente percebeu na saída do comando.
+- **Mudança no harness:** o pre-commit bloqueia `AGENTS.md` com mais de 60 linhas, e o arquivo cita o limite.
+- **Commit:** `4103e2fc7a28cdefcd98fb4a7005dd3ccebfe00b`
+
+## 2026-12-03: pre-commit barrava commit limpo por causa de `git add -N`
+
+- **O que aconteceu:** o subagente do Claude Code que escreveu `.githooks/pre-commit` (commit `16ba62d`) extraía o índice com `git checkout-index`. Um arquivo marcado com `git add -N`, que não vai no commit, saía vazio e bloqueava o commit por G2 (e G3, se fosse teste). Uma revisão percebeu.
+- **Mudança no harness:** o pre-commit extrai a árvore de `git write-tree`, que é o que seria commitado, e o autoteste cobre o caso.
+- **Commit:** `6df2483c5fc3e0a1f9df8a9df5f4e82e93791aa9`
+
+## 2026-12-03: AGENTS.md não dizia que `git revert` pula o hook
+
+- **O que aconteceu:** o subagente do Claude Code que descreveu o hook (commit `6973e0e`) citou só rebase e cherry-pick. `git revert` sem conflito também cria o commit sem rodar o pre-commit. Uma revisão percebeu.
+- **Mudança no harness:** o `AGENTS.md` cita os três.
+- **Commit:** `52778067a7f3c7ae6f2d89c7c4e9c6390022cee3`
+
+## 2026-12-03: limite de linhas do AGENTS.md sem teste
+
+- **O que aconteceu:** o subagente do Claude Code que pôs o limite no pre-commit (commit `4103e2f`) não o cobriu no autoteste: sem a checagem, `scripts/gates-teste.mjs` continuava verde. Uma revisão percebeu.
+- **Mudança no harness:** o autoteste tenta commitar um `AGENTS.md` de 61 linhas, só num índice temporário.
+- **Commit:** `116903ebeef2284a3d5ad92cae6e4b7faec023e1`
+
+## 2026-12-03: remover o AGENTS.md dava erro do awk e mensagem errada
+
+- **O que aconteceu:** o mesmo subagente (commit `4103e2f`) não considerou o arquivo ausente: o hook imprimia erros do `awk` e dizia que o `AGENTS.md` passou de 60 linhas. Uma revisão percebeu.
+- **Mudança no harness:** o pre-commit diz que falta o `AGENTS.md`, e o autoteste cobre o caso.
+- **Commit:** `9c88346ac123aa414770f4f828a500925c735bbb`
+
+## 2026-12-03: `subir` abortava se não conseguisse gravar `core.hooksPath`
+
+- **O que aconteceu:** o subagente do Claude Code que fez `subir` ativar o hook (commit `f6cde9c`) não tratou a falha do `git config`. Com `.git/config.lock` presente, ou duas primeiras ativações simultâneas em worktrees, `subir` saía com código 255, sem dizer o que fazer. Uma revisão percebeu.
+- **Mudança no harness:** `subir` tenta de novo por alguns instantes, aceita a configuração já gravada por outra e, se não der, falha explicando.
+- **Commit:** `e3098c66cec9f4c3adaefdb574853d3efeddd715`

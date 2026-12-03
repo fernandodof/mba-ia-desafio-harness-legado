@@ -13,6 +13,37 @@ falhar() {
   exit 1
 }
 
+# Liga o hook versionado (.githooks/pre-commit). Hooks que o usuário já tinha não são desligados: aí só avisa.
+# A configuração é do repositório e vale em todas as worktrees; em branch sem .githooks/ nenhum hook roda.
+ativar_hook() {
+  local atual pasta h motivo= i=0
+  HOOK="NÃO ativado: esta pasta não é a raiz de um repositório Git"
+  [ "$(git rev-parse --show-toplevel 2>/dev/null)" -ef "$ROOT" ] || return 0
+  HOOK="pre-commit ativo (.githooks/pre-commit: tipos, lint e demais gates)"
+  atual=$(git config --get core.hooksPath || true)
+  [ "$atual" != .githooks ] || return 0
+  if [ -n "$atual" ]; then
+    motivo="core.hooksPath já aponta para $atual"
+  else
+    pasta=$(git rev-parse --git-common-dir)/hooks
+    for h in "$pasta"/*; do
+      case $h in *.sample) continue ;; esac
+      [ ! -f "$h" ] || [ ! -x "$h" ] || motivo="já há hooks seus em $pasta"
+    done
+  fi
+  if [ -z "$motivo" ]; then
+    # outra worktree pode estar gravando a mesma configuração agora: insiste, e vale se ela já ficou como queremos
+    until git config core.hooksPath .githooks 2>/dev/null || [ "$(git config --get core.hooksPath)" = .githooks ]; do
+      i=$((i + 1))
+      [ $i -lt 10 ] || falhar "não consegui ativar o hook: git config core.hooksPath .githooks falhou. Se existe $(git rev-parse --git-common-dir)/config.lock e nenhum Git está rodando, apague-o e rode de novo"
+      sleep 0.2
+    done
+    return 0
+  fi
+  HOOK="NÃO ativado: $motivo"
+  echo "AVISO: pre-commit $HOOK; não mexi neles. Chame .githooks/pre-commit a partir do seu pre-commit, ou, se puder abrir mão deles aqui: git config core.hooksPath .githooks" >&2
+}
+
 porta_ocupada() {
   node -e '
     const net = require("net")
@@ -135,11 +166,12 @@ esperar() {
 subir() {
   local c porta rodando i
   # variável exportada no terminal venceria o api/.env (e NODE_ENV=production faria o npm ci pular dependências)
-  unset AI_MODE JWT_SECRET OPENAI_API_KEY TRIAGE_INTERVAL_MS NODE_ENV
+  unset AI_MODE JWT_SECRET OPENAI_API_KEY TRIAGE_INTERVAL_MS NODE_ENV GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG
   for c in docker node npm ps; do
     command -v "$c" >/dev/null || falhar "falta o comando $c"
   done
   mkdir -p "$ESTADO"
+  ativar_hook
 
   identificar
   parar # antes do npm ci, que apaga o node_modules de quem estiver rodando
@@ -195,6 +227,7 @@ subir() {
   echo "  Anexos:   $UPLOAD_DIR"
   echo "  IA:       $(cd api && node --env-file=.env -p 'process.env.AI_MODE === "openai" ? "openai" : "fake"')"
   echo "  Logs:     $ESTADO/"
+  echo "  Hook:     $HOOK"
   echo "  Derrubar: bash scripts/balcao.sh derrubar"
 }
 
