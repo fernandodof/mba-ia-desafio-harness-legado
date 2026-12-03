@@ -41,8 +41,11 @@ grupo_desta_copia() {
 }
 
 # Encerra o grupo de processos (npm e filhos) de cada serviço que a subida iniciou. Nunca por porta.
+# Grupo vivo que não é reconhecido fica como está, com o arquivo de PID, e marca RESTOU.
+# shortcut: um "subir" seguinte sobrescreve esse arquivo; guardar à parte se o aviso não bastar.
 parar() {
   local s g i
+  RESTOU=
   for s in $SERVICOS; do
     [ -f "$ESTADO/$s.pid" ] || continue
     g=$(cat "$ESTADO/$s.pid")
@@ -55,6 +58,10 @@ parar() {
       done
       kill -KILL -- "-$g" 2>/dev/null || true
       echo "$s parado"
+    elif kill -0 -- "-$g" 2>/dev/null; then
+      echo "AVISO: $s: o grupo de processos $g está vivo, mas não é reconhecido como desta cópia; não o encerrei. Confira-o; arquivo mantido: $ESTADO/$s.pid" >&2
+      RESTOU=1
+      continue
     fi
     rm -f "$ESTADO/$s.pid"
   done
@@ -162,7 +169,11 @@ derrubar() {
   else
     echo "banco: esta subida não o iniciou; nada a fazer"
   fi
-  echo "Balcão derrubado."
+  if [ -n "$RESTOU" ]; then
+    echo "Derrubada incompleta: os processos dos avisos acima continuam vivos."
+  else
+    echo "Balcão derrubado."
+  fi
 }
 
 case "${1:-}" in
