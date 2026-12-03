@@ -147,6 +147,35 @@ const CASOS = [
     proibidas: ['G7 api/src/integrations/zz_gates.ts'],
   },
   {
+    nome: 'http alcançando Prisma ou repositório',
+    arquivos: {
+      'api/src/http/zz_gates/a.ts': "export * from '../../repositories/user-repository'\n",
+      'api/src/http/zz_gates/b.ts': "export type B = typeof import('@prisma/client/runtime/library')\n",
+      'api/src/http/zz_gates/c.test.ts': teste("it('x', async () => expect(await import('../../Repositories/prisma')).toBeDefined())"),
+      'api/src/http/zz_gates/d.ts': "export type D = import('../../../node_modules/.prisma/client').User\n",
+      'api/src/http/zz_gates/e.ts': "import type { NewUser } from '../../domain/zz_gates'\nexport type E = NewUser\n",
+      'api/src/domain/zz_gates.ts': "import type { NewUser } from '../repositories/user-repository'\nexport type { NewUser }\n",
+      // chegar aos dados pelos serviços montados é o caminho certo
+      'api/src/http/zz_gates/limpo.ts': "// from '@prisma/client'\nexport { authService } from '../../container'\n",
+    },
+    linhas: ['a.ts', 'b.ts', 'c.test.ts', 'd.ts', 'e.ts'].map((nome) => `G4 api/src/http/zz_gates/${nome}`),
+    proibidas: ['G4 api/src/http/zz_gates/limpo.ts'],
+  },
+  {
+    nome: 'serviço conhecendo Express, Multer ou http/, mesmo só tipos',
+    arquivos: {
+      'api/src/services/zz_gates/a.ts': "import type { Request } from 'express-serve-static-core'\nexport type A = Request\n",
+      'api/src/services/zz_gates/b.ts': "export type B = typeof import('multer')\n",
+      'api/src/services/zz_gates/c.ts': 'export type C = Express.Multer.File\n',
+      'api/src/services/zz_gates/d.test.ts': teste("it('x', async () => expect(await import('../../http/errors')).toBeDefined())"),
+      'api/src/services/zz_gates/e.ts': "export type { E } from '../../utils/zz_gates'\n",
+      'api/src/utils/zz_gates.ts': "export type { Request as E } from 'express'\n",
+      'api/src/services/zz_gates/limpo.ts': "// Express.Request\nexport { HttpError } from '../../domain/errors'\n",
+    },
+    linhas: ['a.ts', 'b.ts', 'c.ts', 'd.test.ts', 'e.ts'].map((nome) => `G6 api/src/services/zz_gates/${nome}`),
+    proibidas: ['G6 api/src/services/zz_gates/limpo.ts'],
+  },
+  {
     nome: 'front importando de api/, mesmo só tipos',
     arquivos: {
       'web/src/zz_gates/a.ts': "export * from '../../../api/src/domain/ticket'\n",
