@@ -258,7 +258,8 @@ export function fronteiras(ROOT, codigo) {
     })
   }
 
-  // camada proibida: os pacotes e a pasta de api/src/, citados direto ou por um arquivo que os repassa
+  // camada proibida: os pacotes e a pasta de api/src/, citados direto ou por um arquivo que os repassa.
+  // Devolve null se não chega lá; senão, os arquivos que repassam até lá (nenhum quando a citação é direta)
   function alcanca(arquivo, modulo, { pacotes, pasta }, vistos = new Set()) {
     const alvos = destinos(arquivo, modulo)
     const proibida = `${path.join(ROOT, 'api/src', pasta)}/`.toLowerCase() // o macOS aceita qualquer caixa
@@ -267,19 +268,23 @@ export function fronteiras(ROOT, codigo) {
       alvos.some((alvo) => new RegExp(`/node_modules/(${pacotes})(/|$)`).test(alvo)) ||
       alvos.some((alvo) => `${alvo}/`.toLowerCase().startsWith(proibida))
     ) {
-      return true
+      return []
     }
-    return arquivosDe(arquivo, modulo).some((alvo) => {
-      if (vistos.has(alvo)) return false
+    for (const alvo of arquivosDe(arquivo, modulo)) {
+      if (vistos.has(alvo)) continue
       vistos.add(alvo)
-      return repasses(ler(alvo)).some((r) => alcanca(alvo, r.modulo, { pacotes, pasta }, vistos))
-    })
+      for (const r of repasses(ler(alvo))) {
+        const resto = alcanca(alvo, r.modulo, { pacotes, pasta }, vistos)
+        if (resto) return [alvo, ...resto]
+      }
+    }
+    return null
   }
 
   const importsProibidos = (regra) => (sf, arquivo) =>
     imports(sf)
-      .filter(({ modulo }) => alcanca(arquivo, modulo, regra))
-      .map(({ no }) => no)
+      .map(({ no, modulo }) => ({ no, via: alcanca(arquivo, modulo, regra) }))
+      .filter(({ via }) => via)
 
   // os tipos do Express e do Multer também são globais (Express.Request, Express.Multer.File), sem import
   function usaExpressGlobal(sf) {
@@ -298,14 +303,16 @@ export function fronteiras(ROOT, codigo) {
     return achados
   }
 
-  // roda a regra nos arquivos e devolve os que a violam, dizendo a linha
+  // roda a regra nos arquivos e devolve os que a violam, dizendo a linha. Cada achado é o nó ou { no, via }
   function conferir(arquivos, regra, mensagem) {
     return arquivos.filter((arquivo) => {
       const sf = ler(arquivo)
       const achados = regra(sf, arquivo)
-      for (const no of achados) {
+      for (const achado of achados) {
+        const { no, via = [] } = achado?.via ? achado : { no: achado }
         const linha = no && sf.getLineAndCharacterOfPosition(no.getStart(sf)).line + 1
-        console.log(`${arquivo}${linha ? `:${linha}` : ''}: ${mensagem}`)
+        const repasse = via.length ? ` [repasse: ${via.join(' -> ')}]` : ''
+        console.log(`${arquivo}${linha ? `:${linha}` : ''}: ${mensagem}${repasse}`)
       }
       return achados.length > 0
     })

@@ -13,7 +13,7 @@ const teste = (corpo) => `import { expect, it } from 'vitest'\n${corpo}\n`
 const comAny = 'export const x: any = 1\n'
 const erroDeTipo = "export const n: number = 'muitos'\n"
 
-// cada caso: arquivos plantados, linhas exigidas e (opcional) linhas proibidas
+// cada caso: arquivos plantados, linhas exigidas e (opcionais) linhas proibidas e trechos exigidos na saída
 const CASOS = [
   {
     nome: 'supressões de tipo em qualquer forma que o TypeScript aceita',
@@ -165,6 +165,8 @@ const CASOS = [
     },
     linhas: ['a.ts', 'b.ts', 'c.test.ts', 'd.ts', 'e.ts', 'f.ts', 'g.ts'].map((nome) => `G4 api/src/http/zz_gates/${nome}`),
     proibidas: ['G4 api/src/http/zz_gates/limpo.ts'],
+    // a mensagem diz por qual arquivo o acesso passa
+    trechos: ['[repasse: api/src/domain/zz_gates.ts]'],
   },
   {
     nome: 'serviço conhecendo Express, Multer ou http/, mesmo só tipos',
@@ -266,7 +268,7 @@ if (base.codigo !== 0) {
 }
 
 let falhas = 0
-for (const { nome, arquivos, linhas, proibidas = [] } of CASOS) {
+for (const { nome, arquivos, linhas, proibidas = [], trechos = [] } of CASOS) {
   let r
   try {
     plantar(arquivos)
@@ -278,6 +280,7 @@ for (const { nome, arquivos, linhas, proibidas = [] } of CASOS) {
     ...(r.codigo === 1 ? [] : [`saiu com código ${r.codigo}`]),
     ...linhas.filter((l) => !r.linhas.includes(l)).map((l) => `faltou: ${l}`),
     ...proibidas.filter((l) => r.linhas.includes(l)).map((l) => `não devia ter: ${l}`),
+    ...trechos.filter((t) => !r.saida.includes(t)).map((t) => `faltou na saída: ${t}`),
   ]
   console.log(`${problemas.length ? 'FALHOU' : 'ok'}  ${nome}`)
   for (const p of problemas) console.log(`        ${p}`)
