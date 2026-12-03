@@ -180,7 +180,9 @@ function testes() {
 }
 
 // o knip obedece a estes marcadores JSDoc e deixa de acusar o export: aqui eles são violação
-const MARCADOR = /(\/\/.*|\/\*(?:(?!\*\/)[^])*)@(public|beta|alias)\b/
+// shortcut: marcador colado numa palavra ou barra (react@beta, x.com/@beta) é lido como parte de URL ou pacote,
+// mas o knip também o obedece; achar os marcadores como o knip e julgar pelo export se alguém se esconder assim.
+const MARCADOR = /(\/\/.*|\/\*(?:(?!\*\/)[^])*)((?<![\w/])|(?<=\/\/|\/\*))@(public|beta|alias)\b/
 // dependência nestas seções, que o Balcão não usa, é violação: use dependencies ou devDependencies
 const SECOES_CEGAS = ['peerDependencies', 'optionalDependencies']
 // dependências usadas sem import nem script. O valor é o pacote cujo import justifica a entrada (null: sempre)
@@ -261,6 +263,8 @@ function configuracaoKnip(pasta, pacote) {
 }
 
 // as entradas de cada pacote estão em <pacote>/knip.json. --no-gitignore: um .gitignore não esconde arquivo
+// shortcut: o knip não acusa .d.ts global sem uso (declare const X, sem import nem export): o tsc o lê sozinho;
+// conferir se os nomes declarados são citados se um desses aparecer.
 // shortcut: o knip não acusa "export * as nome from" sem uso em arquivo que é usado por outro export (arquivo
 // novo sem uso e o que o módulo reexportado deixa sobrando ele acusa); conferir isso aqui se aparecer.
 function knip(pasta) {
