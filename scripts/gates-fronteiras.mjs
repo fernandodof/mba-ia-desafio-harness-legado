@@ -1,8 +1,11 @@
-// G5, G7 e G8 do comando de gates, lidos na árvore sintática do TypeScript: comentário e texto não contam.
+// G4 a G8 do comando de gates, lidos na árvore sintática do TypeScript: comentário e texto não contam.
 // shortcut: não segue caminho montado só em tempo de execução (import(nome), eval), arquivo fora de api/ e web/
 // que reexporte, @import ou url() de CSS e HTML, o process devolvido por um método dele (process.on(...).env)
 // nem createRequire obtido sem import nomeado; seguir o grafo de imports e os valores se isso aparecer.
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+// shortcut: G4 e G6 seguem repasse por export (export ... from, ou importar e exportar o mesmo nome), mas não
+// valor ou tipo derivado (export const db = prisma, export type R = Request) nem o que uma função devolve;
+// seguir os tipos exportados se isso aparecer.
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
@@ -212,6 +215,78 @@ export function fronteiras(ROOT, codigo) {
     return alvos.flatMap((alvo) => (existsSync(alvo) ? [alvo, realpathSync.native(alvo)] : [alvo]))
   }
 
+  // os arquivos de api/ (fora das dependências) que o módulo carrega
+  function arquivosDe(arquivo, modulo) {
+    const opcoesJs = { ...opcoesDe('api'), allowJs: true }
+    const achado = ts.resolveModuleName(modulo, path.join(ROOT, arquivo), opcoesJs, ts.sys).resolvedModule
+    return [achado?.resolvedFileName, ...destinos(arquivo, modulo)]
+      .filter((alvo) => alvo && /\.[mc]?[jt]sx?$/i.test(alvo) && existsSync(alvo) && statSync(alvo).isFile())
+      .map((alvo) => path.relative(ROOT, alvo))
+      .filter((alvo) => /^api\//i.test(alvo) && !alvo.includes('node_modules'))
+  }
+
+  // as citações do arquivo que repassam o módulo a quem o importa
+  function repasses(sf) {
+    const exportados = new Set()
+    for (const s of sf.statements) {
+      if (ts.isExportDeclaration(s) && !s.moduleSpecifier) {
+        for (const e of s.exportClause?.elements ?? []) exportados.add((e.propertyName ?? e.name).text)
+      } else if (ts.isExportAssignment(s) && ts.isIdentifier(s.expression)) exportados.add(s.expression.text)
+    }
+    return imports(sf).filter(({ no }) => {
+      if (!no) return false
+      if (ts.isExportDeclaration(no)) return true
+      if (ts.isImportDeclaration(no)) {
+        const { name, namedBindings: lista } = no.importClause ?? {}
+        const nomes = [name, lista?.name, ...(lista?.elements?.map((e) => e.name) ?? [])]
+        return nomes.some((n) => n && exportados.has(n.text))
+      }
+      if (!ts.isExternalModuleReference(no)) return false
+      const decl = no.parent // import x = require('y')
+      return exportados.has(decl.name.text) || Boolean(ts.getCombinedModifierFlags(decl) & ts.ModifierFlags.Export)
+    })
+  }
+
+  // camada proibida: os pacotes e a pasta de api/src/, citados direto ou por um arquivo que os repassa
+  function alcanca(arquivo, modulo, { pacotes, pasta }, vistos = new Set()) {
+    const alvos = destinos(arquivo, modulo)
+    const proibida = `${path.join(ROOT, 'api/src', pasta)}/`.toLowerCase() // o macOS aceita qualquer caixa
+    if (
+      new RegExp(`^(${pacotes})(/|$)`).test(modulo) ||
+      alvos.some((alvo) => new RegExp(`/node_modules/(${pacotes})(/|$)`).test(alvo)) ||
+      alvos.some((alvo) => `${alvo}/`.toLowerCase().startsWith(proibida))
+    ) {
+      return true
+    }
+    return arquivosDe(arquivo, modulo).some((alvo) => {
+      if (vistos.has(alvo)) return false
+      vistos.add(alvo)
+      return repasses(ler(alvo)).some((r) => alcanca(alvo, r.modulo, { pacotes, pasta }, vistos))
+    })
+  }
+
+  const importsProibidos = (regra) => (sf, arquivo) =>
+    imports(sf)
+      .filter(({ modulo }) => alcanca(arquivo, modulo, regra))
+      .map(({ no }) => no)
+
+  // os tipos do Express e do Multer também são globais (Express.Request, Express.Multer.File), sem import
+  function usaExpressGlobal(sf) {
+    const achados = []
+    percorrer(sf, (no) => {
+      if (!ts.isIdentifier(no) || no.text !== 'Express') return
+      const pai = no.parent
+      if (
+        (ts.isQualifiedName(pai) && (pai.left === no || /^(globalThis|global)$/.test(pai.left.getText()))) ||
+        (ts.isPropertyAccessExpression(pai) && pai.expression === no) || // interface X extends Express.Request
+        (ts.isModuleDeclaration(pai) && pai.name === no)
+      ) {
+        achados.push(no)
+      }
+    })
+    return achados
+  }
+
   // roda a regra nos arquivos e devolve os que a violam, dizendo a linha
   function conferir(arquivos, regra, mensagem) {
     return arquivos.filter((arquivo) => {
@@ -229,6 +304,27 @@ export function fronteiras(ROOT, codigo) {
   const fora = (arquivos, pasta) => arquivos.filter((arquivo) => !arquivo.startsWith(pasta))
 
   return {
+    httpSemDados: () =>
+      conferir(
+        dentro(codigo('api'), 'api/src/http/'),
+        importsProibidos({ pacotes: '@prisma/client|\\.prisma', pasta: 'repositories' }),
+        'api/src/http/ não importa @prisma/client nem api/src/repositories/, nem por um arquivo que os repasse ' +
+          '(use um serviço montado em api/src/container.ts)',
+      ),
+
+    servicosSemHttp: () => {
+      const proibidos = importsProibidos({
+        pacotes: '(@types/)?(express|multer|express-serve-static-core)',
+        pasta: 'http',
+      })
+      return conferir(
+        dentro(codigo('api'), 'api/src/services/'),
+        (sf, arquivo) => [...proibidos(sf, arquivo), ...usaExpressGlobal(sf)],
+        'api/src/services/ não importa express, multer nem api/src/http/, nem só tipos, nem por um arquivo que ' +
+          'os repasse, e não usa os tipos globais Express.*',
+      )
+    },
+
     ambiente: () => [
       ...conferir(
         fora(dentro(codigo('api'), 'api/src/'), 'api/src/config/'),

@@ -184,7 +184,9 @@ const GATES = [
   ['G1', tipos],
   ['G2', lint],
   ['G3', testes],
+  ['G4', () => fronteiras(ROOT, codigo).httpSemDados()],
   ['G5', () => fronteiras(ROOT, codigo).ambiente()],
+  ['G6', () => fronteiras(ROOT, codigo).servicosSemHttp()],
   ['G7', () => fronteiras(ROOT, codigo).pacoteOpenai()],
   ['G8', () => fronteiras(ROOT, codigo).frontSemApi()],
 ]
