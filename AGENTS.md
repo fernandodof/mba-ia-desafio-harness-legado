@@ -34,7 +34,7 @@ Os testes em `api/test/integration/` ficam fora dos gates: um deles falha de for
 - cliente: `cliente@balcao.dev` / `Cliente@123`
 
 ## Regras de camada
-São o alvo para código novo. Dos itens abaixo, os gates só verificam o de `any` e import sem uso; o código atual viola alguns dos outros: não os copie dele.
+São o alvo para código novo. Destas, os gates só verificam o `any` explícito; o código atual viola algumas das outras: não as copie dele.
 - `api/src/http/` não importa `@prisma/client` nem `api/src/repositories/`.
 - `api/src/services/` não importa `express`, `multer` nem `api/src/http/`, nem só tipos.
 - `process.env` só em `api/src/config/`; em `web/src/`, `import.meta.env` só em `web/src/config/`.
