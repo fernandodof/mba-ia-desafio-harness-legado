@@ -9,13 +9,14 @@ import { replyRepository } from '../../repositories/reply-repository'
 import { attachmentRepository } from '../../repositories/attachment-repository'
 import { AttachmentService } from '../../services/attachment-service'
 import { userRepository } from '../../repositories/user-repository'
+import { ReplyWithAuthor, Ticket } from '../../domain/ticket'
 
 const router = Router()
 const ticketService = new TicketService(ticketRepository, replyRepository)
 const attachmentService = new AttachmentService(attachmentRepository, ticketService)
 const upload = multer({ storage: multer.memoryStorage() })
 
-export function toTicketJson(t: any) {
+export function toTicketJson(t: Ticket) {
   return {
     id: t.id,
     title: t.title,
@@ -31,7 +32,7 @@ export function toTicketJson(t: any) {
   }
 }
 
-function toReplyJson(r: any) {
+function toReplyJson(r: ReplyWithAuthor) {
   return {
     id: r.id,
     ticketId: r.ticketId,
@@ -47,7 +48,7 @@ router.use(requireAuth)
 router.get(
   '/',
   asyncHandler(async (req, res) => {
-    const result = await ticketService.list(req.user, req.query)
+    const result = await ticketService.list(req.user, req.query as { status?: string; page?: string })
     res.json({ ...result, items: result.items.map(toTicketJson) })
   }),
 )
@@ -63,7 +64,8 @@ router.post(
 router.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    const ticket = await ticketService.getDetails(req.user, req.params.id)
+    // getById dentro de getDetails já garantiu que o chamado existe
+    const ticket = (await ticketService.getDetails(req.user, req.params.id))!
     res.json({
       ...toTicketJson(ticket),
       replies: ticket.replies.map(toReplyJson),

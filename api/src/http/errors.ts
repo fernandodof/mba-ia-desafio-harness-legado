@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express'
+import type { AuthRequest } from './middlewares/auth'
 
 export class HttpError extends Error {
   constructor(
@@ -10,9 +11,9 @@ export class HttpError extends Error {
   }
 }
 
-export function asyncHandler(fn: (req: any, res: Response, next: NextFunction) => Promise<any>) {
+export function asyncHandler(fn: (req: AuthRequest, res: Response, next: NextFunction) => Promise<unknown>) {
   return (req: Request, res: Response, next: NextFunction) => {
-    fn(req, res, next).catch(next)
+    fn(req as AuthRequest, res, next).catch(next)
   }
 }
 
@@ -20,7 +21,7 @@ export function notFoundHandler(_req: Request, res: Response) {
   res.status(404).json({ error: 'not_found', message: 'Rota não encontrada' })
 }
 
-export function errorHandler(err: any, _req: Request, res: Response, _next: NextFunction) {
+export function errorHandler(err: Error & { type?: string }, _req: Request, res: Response, _next: NextFunction) {
   if (err instanceof HttpError) {
     return res.status(err.status).json({ error: err.code, message: err.message })
   }

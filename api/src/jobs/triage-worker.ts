@@ -22,8 +22,8 @@ async function runOnce() {
         data: { category: result.category, priority: result.priority, triageStatus: 'done' },
       })
       console.log(`chamado ${ticket.id} triado: ${result.category}/${result.priority}`)
-    } catch (err: any) {
-      console.log(`falha na triagem do chamado ${ticket.id}: ${err.message}`)
+    } catch (err) {
+      console.log(`falha na triagem do chamado ${ticket.id}: ${(err as Error).message}`)
       await prisma.ticket.update({ where: { id: ticket.id }, data: { triageStatus: 'failed' } })
     }
   }
