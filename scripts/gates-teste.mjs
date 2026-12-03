@@ -186,7 +186,7 @@ const noIndiceENaPasta = (noIndice, naPasta) => () => {
   writeFileSync(path.join(ROOT, NOVO), naPasta)
 }
 try {
-  for (const [nome, preparar, esperado] of [
+  for (const [nome, preparar, esperado, mensagem = ''] of [
     ['pre-commit barra erro que está no índice e já foi corrigido na pasta', noIndiceENaPasta(erroDeTipo, 'export const n = 1\n'), 1],
     ['pre-commit ignora erro que está só na pasta', noIndiceENaPasta('export const n = 1\n', erroDeTipo), 0],
     [
@@ -199,6 +199,16 @@ try {
       },
       0,
     ],
+    [
+      'pre-commit barra AGENTS.md com 61 linhas',
+      () => {
+        // o arquivo longo existe só no banco de objetos e no índice temporário
+        const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { ...git, input: 'x\n'.repeat(61) }).trim()
+        execFileSync('git', ['update-index', '--cacheinfo', `100644,${blob},AGENTS.md`], git)
+      },
+      1,
+      'AGENTS.md passou de 60 linhas',
+    ],
   ]) {
     let r
     try {
@@ -208,8 +218,9 @@ try {
     } finally {
       limpar()
     }
-    console.log(`${r.status === esperado ? 'ok' : 'FALHOU'}  ${nome}`)
-    if (r.status !== esperado) {
+    const ok = r.status === esperado && r.stderr.includes(mensagem)
+    console.log(`${ok ? 'ok' : 'FALHOU'}  ${nome}`)
+    if (!ok) {
       console.log(`${r.stdout}${r.stderr}`)
       falhas++
     }
