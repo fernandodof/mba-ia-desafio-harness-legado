@@ -24,6 +24,7 @@ trap 'rm -rf "$COPIA"' EXIT
 arvore=$(git write-tree) # lê o GIT_INDEX_FILE do commit (vale para commit parcial e -a)
 GIT_INDEX_FILE="$COPIA/.indice" git read-tree "$arvore"
 GIT_INDEX_FILE="$COPIA/.indice" git checkout-index -a --prefix="$COPIA/"
+[ -f "$COPIA/AGENTS.md" ] || bloquear "falta o AGENTS.md no conteúdo do commit."
 [ "$(awk 'END { print NR }' "$COPIA/AGENTS.md")" -le 60 ] || bloquear "AGENTS.md passou de 60 linhas."
 # o GIT_DIR, o GIT_INDEX_FILE etc. do hook não podem alcançar os gates
 unset $(git rev-parse --local-env-vars)

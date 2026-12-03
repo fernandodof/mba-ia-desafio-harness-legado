@@ -209,6 +209,12 @@ try {
       1,
       'AGENTS.md passou de 60 linhas',
     ],
+    [
+      'pre-commit barra a remoção do AGENTS.md',
+      () => execFileSync('git', ['update-index', '--force-remove', 'AGENTS.md'], git),
+      1,
+      'falta o AGENTS.md',
+    ],
   ]) {
     let r
     try {
