@@ -5,6 +5,7 @@
 // Os casos de banco fora sobem uma segunda API, deste checkout, apontada para um banco que não existe.
 //
 // Gravada no código original (f3df920), junto com a suíte blackbox/: 8 arquivos, 51 de 51 testes passando.
+// Os casos acrescentados na issue 07 foram gravados em d6396b0, antes da refatoração das camadas.
 import { spawn, spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -213,6 +214,20 @@ async function apiUp() {
 
   await rec('segundo upload', 'POST', up, { token: c, file: [{ mime: 'application/pdf', name: 'segundo.pdf' }] })
 
+  // ordem entre autenticação, multer, dono do chamado e validação (nada disto muda o chamado)
+  const x = intruder.token
+  await rec('upload sem token com campo errado', 'POST', up, { file: [{ field: 'arquivo' }] })
+  await rec('upload por outro cliente', 'POST', up, { token: x, file: [{}] })
+  await rec('upload sem arquivo por outro cliente', 'POST', up, { token: x })
+  await rec('upload de tipo não suportado por outro cliente', 'POST', up, { token: x, file: [{ mime: 'image/gif', name: 'a.gif' }] })
+  await rec('upload com campo errado por outro cliente', 'POST', up, { token: x, file: [{ field: 'arquivo' }] })
+  await rec('resposta por outro cliente', 'POST', `${url}/replies`, { token: x, json: { body: 'oi' } })
+  await rec('resposta vazia por outro cliente', 'POST', `${url}/replies`, { token: x, json: {} })
+  await rec('detalhe inexistente pelo atendente', 'GET', `/api/tickets/${NONE}`, { token: agent.token })
+  await rec('resolver inexistente', 'POST', `/api/tickets/${NONE}/resolve`, { token })
+  await rec('sugestão sem token', 'POST', `${url}/suggest-reply`)
+  await rec('sugestão do admin', 'POST', `${url}/suggest-reply`, { token })
+
   // detalhe, sugestão, resolução e estatísticas
   await rec('detalhe com resposta e anexos', 'GET', url, { token: c })
   await rec('lista do cliente', 'GET', '/api/tickets', { token: c })
@@ -228,6 +243,10 @@ async function apiUp() {
   await rec('estatísticas', 'GET', '/api/stats', { token }, zero)
   await rec('estatísticas sem ser admin', 'GET', '/api/stats', { token: agent.token })
   await rec('estatísticas sem token', 'GET', '/api/stats')
+
+  const quoted = await rec('upload com aspas no nome', 'POST', up, { token: agent.token, file: [{ name: 'a "b" ç.txt' }] })
+  const adminDownload = await call('GET', `/api/attachments/${quoted.body.id}/download`, { token })
+  blocks.push(`## download com aspas, pelo admin\nGET /api/attachments/<uuid>/download\n${adminDownload.status} ${JSON.stringify(adminDownload.body)}\ncontent-type: ${adminDownload.headers.get('content-type')}\ncontent-disposition: ${adminDownload.headers.get('content-disposition')}`)
 }
 
 function freePort() {
@@ -262,6 +281,14 @@ async function databaseDown() {
     await rec('banco fora: login', 'POST', '/api/auth/login', { json: { email: 'admin@balcao.dev', password: 'Admin@123' } })
     await rec('banco fora: lista', 'GET', '/api/tickets', { token })
     await rec('banco fora: estatísticas', 'GET', '/api/stats', { token })
+    await rec('banco fora: me', 'GET', '/api/auth/me', { token })
+    await rec('banco fora: cadastro válido', 'POST', '/api/auth/register', { json: { name: 'A', email: 'a@b.dev', password: '12345678' } })
+    await rec('banco fora: cadastro inválido', 'POST', '/api/auth/register', { json: {} })
+    await rec('banco fora: login inválido', 'POST', '/api/auth/login', { json: {} })
+    await rec('banco fora: detalhe', 'GET', `/api/tickets/${NONE}`, { token })
+    await rec('banco fora: sugestão', 'POST', `/api/tickets/${NONE}/suggest-reply`, { token })
+    await rec('banco fora: upload', 'POST', `/api/tickets/${NONE}/attachments`, { token, file: [{}] })
+    await rec('banco fora: download', 'GET', `/api/attachments/${NONE}/download`, { token })
   } finally {
     child.kill()
   }
