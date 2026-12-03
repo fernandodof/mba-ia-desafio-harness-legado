@@ -1,27 +1,15 @@
 # AGENTS.md
 Balcão: central de chamados. API (Express + Prisma + Postgres), worker de triagem e front (React + Vite). Responda e documente em português.
 
-## Subir (Node 22.12+, 24 ou 26+, e Docker)
-Ainda não há comando único. Na raiz:
+## Subir e derrubar (Node 22.12+, 24 ou 26+, e Docker)
+Na raiz:
 ```bash
-docker compose up -d
-docker compose exec db pg_isready -h localhost -U balcao   # repita até "accepting connections"
-(cd api && npm ci && { test -f .env || cp .env.example .env; } && npx prisma migrate deploy)
-(cd web && npm ci)
-(cd api && npm run seed)                      # só em banco novo: na segunda vez falha
+bash scripts/balcao.sh subir      # banco, npm ci, migrations, seed, API, worker e front; pode repetir
+bash scripts/balcao.sh derrubar   # encerra o que a subida desta cópia iniciou; os dados ficam
 ```
-
-Depois, um processo por terminal, a partir da raiz:
-```bash
-cd api && npm run dev      # API em http://localhost:4000 (saúde: /api/health)
-cd api && npm run worker   # triagem (sem ele: "Em triagem"); mudou código? reinicie
-cd web && npm run dev      # front em http://localhost:5173
-```
-
+A subida informa endereços, banco, anexos e a pasta dos logs (`.balcao/`). Banco que já estava no ar antes dela continua no ar.
+API (http://localhost:4000, saúde em `/api/health`) e front (http://localhost:5173) recarregam sozinhos. Mudou o worker, o `schema.prisma` ou uma dependência? Rode `subir` de novo.
 As portas 4000, 5173 e 5432 são fixas: só uma cópia sobe por vez. A IA é fake por padrão: nela, `[falha-ia]` no título faz a triagem falhar.
-
-## Derrubar
-Ctrl+C nos três terminais e, na raiz, `docker compose down` (sem `-v`, que apaga o banco).
 Não encerre processo que você não iniciou: se uma porta estiver ocupada, avise.
 
 ## Verificar
@@ -30,6 +18,7 @@ Ainda não há comando de gates nem hook. O que existe:
 - `cd api && npx tsc --noEmit` e `cd web && npx tsc --noEmit`: tipos.
 - `cd web && npm run build`: build do front.
 - `cd blackbox && npm ci && npm test`: contrato da API; exige API e worker no ar. Grava dados no banco. Outro endereço: variável `API_URL`.
+- `node linha-de-base/conferir.mjs`: compara status e corpo do que a suíte não cobre com o código original; mesmas exigências. Diferença é regressão: não regrave para passar.
 
 Os testes em `api/test/integration/` ficam fora desta lista: um deles falha de forma intermitente. Eles apagam os dados do banco de `DATABASE_URL_TEST` (`balcao_test`): nunca aponte para `balcao`.
 
