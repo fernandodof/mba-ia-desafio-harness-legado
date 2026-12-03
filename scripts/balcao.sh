@@ -52,12 +52,18 @@ escolher_portas() {
   DB_PORT=$((24000 + n))
 }
 
-# http_ok <porta> <caminho>. Testa IPv4 e IPv6: no Linux o Vite pode escutar só em ::1 e o fetch de "localhost" ir só em 127.0.0.1.
-http_ok() {
+# no_ar <porta> <caminho> <marca desta cópia>. Um 200 não basta: outro programa pode responder pela porta (no macOS,
+# quem escuta só em 127.0.0.1 não impede a API de abrir *). Todo loopback que atender tem de devolver a marca
+# (no cabeçalho CORS ou no corpo). Testa IPv4 e IPv6: no Linux o Vite pode escutar só em ::1.
+no_ar() {
   node -e '
-    const [porta, caminho] = process.argv.slice(1)
-    const pedir = (host) => fetch(`http://${host}:${porta}${caminho}`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok || Promise.reject())
-    Promise.any(["127.0.0.1", "[::1]"].map(pedir)).then(() => process.exit(0), () => process.exit(1))' "$1" "$2"
+    const [porta, caminho, marca] = process.argv.slice(1)
+    const semEscuta = ["ECONNREFUSED", "EADDRNOTAVAIL", "ENETUNREACH", "EAFNOSUPPORT"]
+    const pedir = (host) =>
+      fetch(`http://${host}:${porta}${caminho}`, { signal: AbortSignal.timeout(2000) })
+        .then(async (r) => r.ok && `${r.headers.get("access-control-allow-origin")} ${await r.text()}`.includes(marca))
+        .catch((e) => (semEscuta.includes(e.cause?.code) ? null : false))
+    Promise.all(["127.0.0.1", "[::1]"].map(pedir)).then((r) => process.exit(r.includes(true) && !r.includes(false) ? 0 : 1))' "$@"
 }
 
 # O grupo $1 ainda é desta cópia? Protege contra PID reaproveitado por outro programa.
@@ -107,7 +113,7 @@ vivo() {
 nao_subiu() {
   echo "--- fim de $ESTADO/$1.log ---" >&2
   tail -n 20 "$ESTADO/$1.log" >&2
-  falhar "$1 não subiu"
+  falhar "$1 não subiu (veja o log acima e se outro programa usa a porta)"
 }
 
 # esperar <serviço> <comando de teste...>: até 60 tentativas, desiste se o processo morrer.
@@ -120,12 +126,6 @@ esperar() {
     sleep 1
   done
   vivo "$s" || nao_subiu "$s"
-}
-
-# no_ar <serviço> <linha do log> <porta> <caminho>. A linha prova que foi o nosso processo que abriu a porta:
-# só a resposta HTTP poderia vir de outro programa (o tsx watch continua vivo depois de um EADDRINUSE).
-no_ar() {
-  grep -qF "$2" "$ESTADO/$1.log" && http_ok "$3" "$4"
 }
 
 # shortcut: duas subidas simultâneas na mesma cópia não são protegidas; pôr uma trava se isso acontecer.
@@ -173,11 +173,11 @@ subir() {
   trap parar EXIT # se algo falhar daqui em diante, não deixa meia subida no ar
   trap 'exit 130' INT TERM
   iniciar api api dev
-  esperar api no_ar api "API rodando em http://localhost:$API_PORT" "$API_PORT" /api/health
+  esperar api no_ar "$API_PORT" /api/health "$CORS_ORIGIN"
   iniciar worker api worker
   esperar worker grep -q 'worker de triagem rodando' "$ESTADO/worker.log"
   iniciar web web dev -- --port "$WEB_PORT"
-  esperar web no_ar web "ready in" "$WEB_PORT" /
+  esperar web no_ar "$WEB_PORT" /src/config/api.ts "$VITE_API_URL"
 
   sleep 3 # tempo para o worker fazer a primeira consulta ao banco
   for c in $SERVICOS; do
