@@ -69,6 +69,18 @@ async function rec(label, method, url, options, tweak = (b) => b) {
   return res
 }
 
+// Grava os cabeçalhos de CORS. A URL liberada vira <origem> (muda de ambiente para ambiente); "*",
+// a ausência do cabeçalho e a devolução da origem de quem pediu continuam aparecendo.
+async function recCors(label, method, url, headers = {}) {
+  const asking = 'http://outra.exemplo'
+  const res = await call(method, url, { headers: { Origin: asking, ...headers } })
+  const allowed = String(res.headers.get('access-control-allow-origin'))
+    .replace(asking, '<origem de quem pediu>')
+    .replace(/^https?:\/\/[^<,\s]+$/, '<origem>')
+  const methods = res.headers.get('access-control-allow-methods')
+  blocks.push(`## ${label}\n${method} ${url}\n${res.status}\naccess-control-allow-origin: ${allowed}\naccess-control-allow-methods: ${methods}`)
+}
+
 async function login(email, password) {
   const res = await call('POST', '/api/auth/login', { json: { email, password } })
   if (res.status !== 200) throw new Error(`login falhou para ${email}: ${res.status} (a seed foi carregada?)`)
@@ -100,6 +112,8 @@ async function apiUp() {
   names.set(admin.user.id, 'admin').set(agent.user.id, 'agente').set(seed.user.id, 'cliente-seed')
 
   await rec('health com banco no ar', 'GET', '/api/health')
+  await recCors('CORS: preflight', 'OPTIONS', '/api/tickets', { 'Access-Control-Request-Method': 'POST' })
+  await recCors('CORS: resposta comum', 'GET', '/api/health')
 
   // JSON, rotas e tamanho
   await rec('JSON inválido', 'POST', '/api/auth/login', { raw: '{"email":' })
@@ -128,6 +142,7 @@ async function apiUp() {
   await rec('senha errada', 'POST', '/api/auth/login', { json: { email, password: 'errada-123' } })
   await rec('e-mail inexistente', 'POST', '/api/auth/login', { json: { email: `nada-${run}@teste.dev`, password: 'x' } })
   const { token } = (await rec('login do admin', 'POST', '/api/auth/login', { json: { email: 'admin@balcao.dev', password: 'Admin@123' } })).body
+  await rec('login com espaços e maiúsculas no e-mail', 'POST', '/api/auth/login', { json: { email: '  ADMIN@Balcao.DEV  ', password: 'Admin@123' } })
   const customer = await login(email, person.password)
   const other = await call('POST', '/api/auth/register', { json: { ...person, email: `outro-${run}@teste.dev` } })
   const intruder = await login(other.body.email, person.password)
@@ -149,11 +164,13 @@ async function apiUp() {
   await rec('chamado vazio', 'POST', '/api/tickets', { token: c, json: {} })
   await rec('chamado sem descrição', 'POST', '/api/tickets', { token: c, json: { title: 'Título válido' } })
   await rec('título curto', 'POST', '/api/tickets', { token: c, json: { ...ticketBody, title: 'ab' } })
+  await rec('título curto depois de tirar espaços', 'POST', '/api/tickets', { token: c, json: { ...ticketBody, title: '  ab  ' } })
   await rec('título longo', 'POST', '/api/tickets', { token: c, json: { ...ticketBody, title: 'x'.repeat(121) } })
   await rec('descrição curta', 'POST', '/api/tickets', { token: c, json: { ...ticketBody, description: 'curta' } })
   await rec('descrição longa', 'POST', '/api/tickets', { token: c, json: { ...ticketBody, description: 'x'.repeat(5001) } })
   await rec('título que não é texto', 'POST', '/api/tickets', { token: c, json: { ...ticketBody, title: 1 } })
   await rec('atendente não abre chamado', 'POST', '/api/tickets', { token: agent.token, json: ticketBody })
+  await rec('atendente com chamado vazio', 'POST', '/api/tickets', { token: agent.token, json: {} })
   await rec('status inválido', 'GET', '/api/tickets?status=xyz', { token: c })
   await rec('status repetido', 'GET', '/api/tickets?status=open&status=open', { token: c })
   await rec('página inválida', 'GET', '/api/tickets?page=abc', { token: c })
@@ -186,6 +203,7 @@ async function apiUp() {
   await rec('upload com campo errado em chamado inexistente', 'POST', `/api/tickets/${NONE}/attachments`, { token: c, file: [{ field: 'arquivo' }] })
   await rec('upload de tipo não suportado', 'POST', up, { token: c, file: [{ mime: 'image/gif', name: 'a.gif' }] })
   await rec('upload acima de 5 MB', 'POST', up, { token: c, file: [{ content: new Uint8Array(5 * 1024 * 1024 + 1) }] })
+  await rec('upload de tipo não suportado e acima de 5 MB', 'POST', up, { token: c, file: [{ content: new Uint8Array(5 * 1024 * 1024 + 1), mime: 'image/gif', name: 'a.gif' }] })
   const att = await rec('upload com nome acentuado', 'POST', up, { token: c, file: [{ name: 'relatório.txt' }] })
   const dl = await call('GET', `/api/attachments/${att.body.id}/download`, { token: c })
   blocks.push(`## download\nGET /api/attachments/<uuid>/download\n${dl.status} ${JSON.stringify(dl.body)}\ncontent-type: ${dl.headers.get('content-type')}\ncontent-disposition: ${dl.headers.get('content-disposition')}`)
@@ -193,11 +211,15 @@ async function apiUp() {
   await rec('anexo inexistente', 'GET', `/api/attachments/${NONE}/download`, { token })
   await rec('download sem token', 'GET', `/api/attachments/${NONE}/download`)
 
+  await rec('segundo upload', 'POST', up, { token: c, file: [{ mime: 'application/pdf', name: 'segundo.pdf' }] })
+
   // detalhe, sugestão, resolução e estatísticas
-  await rec('detalhe com resposta e anexo', 'GET', url, { token: c })
+  await rec('detalhe com resposta e anexos', 'GET', url, { token: c })
   await rec('lista do cliente', 'GET', '/api/tickets', { token: c })
+  await rec('lista do cliente filtrada por status', 'GET', '/api/tickets?status=resolved', { token: c })
   await rec('sugestão fake', 'POST', `${url}/suggest-reply`, { token: agent.token })
   await rec('cliente não pede sugestão', 'POST', `${url}/suggest-reply`, { token: c })
+  await rec('cliente não pede sugestão nem do inexistente', 'POST', `/api/tickets/${NONE}/suggest-reply`, { token: c })
   await rec('sugestão para chamado inexistente', 'POST', `/api/tickets/${NONE}/suggest-reply`, { token })
   await rec('atendente resolve', 'POST', `${url}/resolve`, { token: agent.token })
   await rec('assumir resolvido', 'POST', `${url}/assign`, { token: agent.token })
