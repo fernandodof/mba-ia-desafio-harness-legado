@@ -23,7 +23,7 @@ node scripts/gates.mjs    # G1 tipos, G2 lint, G3 testes unitários
 Roda tudo e, se falhar, termina com uma linha `ID arquivo` por violação. Corrija o código: comentário que desliga lint ou tipo, teste pulado, `todo` ou `it.fails` e arquivo que o `tsc` não lê são violações. G4 a G10 ainda não são verificadas.
 Mexeu nos gates ou no hook? Com o `git status` limpo, rode `node scripts/gates-teste.mjs` (planta violações, confere e apaga).
 
-Hook: `subir` ativa `.githooks/` (`core.hooksPath`, vale em todas as worktrees do clone). Antes de commit e de merge sem conflito, roda os gates (tipos, lint, testes) e bloqueia se falharem; rebase e cherry-pick não passam por ele.
+Hook: `subir` ativa `.githooks/` (`core.hooksPath`, vale em todas as worktrees do clone). Antes de commit e de merge sem conflito, roda os gates (tipos, lint, testes) e bloqueia se falharem; rebase, cherry-pick e revert não passam por ele.
 - Verifica o que vai no commit, extraído numa pasta temporária sem `.git` e com o `node_modules` da cópia por link; gate novo precisa funcionar lá. Mudou dependência ou `schema.prisma`? Rode `subir` antes.
 - Worktree nova: rode `subir` nela (sem dependências, o commit é bloqueado). Branch sem `.githooks/` não tem hook. Se `subir` avisar que não ativou, siga o aviso. Não use `--no-verify`.
 Fora do comando:
