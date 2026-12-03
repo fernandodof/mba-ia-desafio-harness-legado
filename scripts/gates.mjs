@@ -26,15 +26,53 @@ function rodar(pasta, bin, args) {
   return { ok: r.status === 0, saida: `${r.stdout || ''}${r.stderr || ''}${r.error || ''}`, stdout: r.stdout }
 }
 
-function tipos() {
-  return ['api', 'web'].flatMap((pasta) => {
-    const r = rodar(pasta, 'typescript/bin/tsc', ['--noEmit', '--pretty', 'false', '-p', 'tsconfig.json'])
-    process.stdout.write(r.saida)
-    if (r.ok) return []
-    const arquivos = [...r.saida.matchAll(/^(.+?)\(\d+,\d+\): error TS/gm)].map((m) => relativo(pasta, m[1]))
-    if (arquivos.length === 0 || /^error TS/m.test(r.saida)) arquivos.push(`${pasta}/tsconfig.json`)
-    return arquivos
+// todo arquivo de código de api/ ou web/, ignorando só as dependências e o build da raiz do pacote
+function codigo(pasta, dir = pasta) {
+  return readdirSync(path.join(ROOT, dir)).flatMap((nome) => {
+    const arquivo = path.join(dir, nome)
+    if (dir === pasta && (nome === 'node_modules' || nome === 'dist')) return []
+    if (statSync(path.join(ROOT, arquivo)).isDirectory()) return codigo(pasta, arquivo)
+    return /\.[mc]?[jt]sx?$/i.test(nome) ? [arquivo] : []
   })
+}
+
+const TSC = 'typescript/bin/tsc'
+
+// semDependencias: ignora o que é apontado dentro de node_modules (os tipos de terceiros têm erros próprios)
+// shortcut: augmentation nossa cujo erro o tsc só aponta em node_modules passa; comparar com os erros de
+// terceiros sem os nossos .d.ts se isso virar problema
+function compilar(pasta, extra, semDependencias) {
+  const r = rodar(pasta, TSC, ['--noEmit', '--pretty', 'false', '-p', 'tsconfig.json', ...extra])
+  if (r.ok) return []
+  const erros = [...r.saida.matchAll(/^(.+?)\(\d+,\d+\): error TS.*(?:\n .*)*/gm)]
+    .map((m) => ({ texto: m[0], arquivo: relativo(pasta, m[1]) }))
+    .filter((e) => !semDependencias || !/^(\.\.\/)*((api|web)\/)?node_modules\//.test(e.arquivo))
+  const arquivos = erros.map((e) => e.arquivo)
+  const geral = /^error TS/m.test(r.saida)
+  const quebrou = !/error TS\d/.test(r.saida)
+  if (geral || quebrou) arquivos.push(`${pasta}/tsconfig.json`)
+  process.stdout.write(semDependencias && !geral && !quebrou ? erros.map((e) => `${e.texto}\n`).join('') : r.saida)
+  return arquivos
+}
+
+// o tsc pula em silêncio pastas ocultas, jspm_packages, x.tsx ao lado de x.ts etc.
+function naoLidos(pasta) {
+  const r = rodar(pasta, TSC, ['--listFilesOnly', '-p', 'tsconfig.json'])
+  const lidos = new Set(r.stdout?.split('\n').map((linha) => relativo(pasta, linha.trim())))
+  const faltam = codigo(pasta).filter((arquivo) => /\.[mc]?tsx?$/i.test(arquivo) && !lidos.has(arquivo))
+  for (const arquivo of faltam) console.log(`${arquivo}: o tsc não lê este arquivo`)
+  if (r.ok) return faltam
+  process.stdout.write(r.saida)
+  return [...faltam, `${pasta}/tsconfig.json`]
+}
+
+function tipos() {
+  return ['api', 'web'].flatMap((pasta) => [
+    ...compilar(pasta, [], false),
+    // skipLibCheck também pula os nossos .d.ts
+    ...compilar(pasta, ['--skipLibCheck', 'false'], true),
+    ...naoLidos(pasta),
+  ])
 }
 
 // o oxlint obedece a comentários que desligam regras; aqui eles são violação
