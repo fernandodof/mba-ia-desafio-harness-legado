@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { classifyFake, classifyTicket, suggestReplyFake } from './ai-client'
+import { describe, expect, it, vi } from 'vitest'
+import { classifyFake, classifyTicket, suggestReply, suggestReplyFake } from './ai-client'
+
+// o pacote real nunca é chamado; só o teste em modo openai usa este create
+const create = vi.hoisted(() => vi.fn())
+vi.mock('openai', () => ({
+  default: class {
+    chat = { completions: { create } }
+  },
+}))
 
 describe('classifyFake', () => {
   it('classifica cobrança como billing', () => {
@@ -60,6 +68,19 @@ describe('classifyTicket', () => {
   it('usa o fake por padrão', async () => {
     const result = await classifyTicket({ title: 'Reembolso', description: 'Quero o reembolso da compra' })
     expect(result.category).toBe('billing')
+  })
+})
+
+describe('suggestReply', () => {
+  it('no modo openai repassa o conteúdo nulo, sem cair no texto fake', async () => {
+    vi.stubEnv('AI_MODE', 'openai')
+    create.mockResolvedValue({ choices: [{ message: { content: null } }] })
+    try {
+      await expect(suggestReply({ customerName: 'Maria', title: 'Erro', description: 'Tela travou' })).resolves.toBeNull()
+      expect(create).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })
 
