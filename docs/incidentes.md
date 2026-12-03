@@ -51,3 +51,21 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** o subagente do Claude Code que isolou as cópias em `scripts/balcao.sh` (commit `1493c0a`) considerava a API no ar com a linha "API rodando" no log mais um HTTP 200. No macOS, um programa escutando só em `127.0.0.1` não impede a API de abrir a mesma porta: tomada a porta depois da checagem inicial, a subida dizia "Balcão no ar" e `127.0.0.1` respondia pelo outro programa. O próprio subagente percebeu ao ocupar a porta no meio da subida.
 - **Mudança no harness:** a subida exige, em todo loopback que atender, uma marca desta cópia: o cabeçalho CORS na API e a URL da API no módulo de configuração do front.
 - **Commit:** `9ee57387b32c053c1dea93af0ce7f3caf54dc30b`
+
+## 2026-12-03: `derrubar` não reconhecia a própria cópia com a pasta digitada em outra caixa
+
+- **O que aconteceu:** o subagente do Claude Code que escreveu `scripts/balcao.sh` (commit `c7f502c`) obtinha o caminho com o `pwd -P` do Bash, que no macOS repete a caixa digitada. Com a cópia no ar, `derrubar` a partir de `COPIA-B` não reconhecia os processos, rodava o compose num projeto inexistente e apagava `banco-iniciado`. Uma revisão percebeu.
+- **Mudança no harness:** `scripts/balcao.sh` obtém o caminho com `/bin/pwd -P`, que devolve a caixa do disco.
+- **Commit:** `bafc4665bdda09c8b322d54a85419f6c5b4c1a56`
+
+## 2026-12-03: banco da cópia ficava no ar para sempre sem o marcador
+
+- **O que aconteceu:** o subagente do Claude Code que isolou as cópias (commit `1493c0a`) manteve o marcador `banco-iniciado`, desnecessário com um projeto Compose por cópia. Sem o arquivo, `derrubar` dizia "Balcão derrubado" e o banco continuava no ar. Uma revisão percebeu.
+- **Mudança no harness:** o marcador saiu; `derrubar` sempre derruba o projeto Compose calculado do caminho da cópia.
+- **Commit:** `ef31f476167a279fad6edef10d90ce50f0e2610c`
+
+## 2026-12-03: `subir` sobrescrevia os PIDs que dizia ter mantido
+
+- **O que aconteceu:** o subagente do Claude Code que fez `derrubar` preservar PIDs não reconhecidos (commit `048d3da`) deixou `subir` seguir e sobrescrevê-los, anotando isso só num comentário. Com a pasta movida e a cópia no ar, os processos antigos ficavam órfãos, sem registro. Uma revisão percebeu.
+- **Mudança no harness:** `subir` falha enquanto restar grupo não reconhecido, e `subir` e `derrubar` avisam o projeto Compose antigo gravado em `.balcao/`, sem tocá-lo.
+- **Commit:** `e1a9e218ad61e86084cf8354de18162b1412c36c`
