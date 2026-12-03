@@ -2,7 +2,7 @@
 // Roda tudo, sem parar na primeira falha, e termina com uma linha "ID arquivo" por violação.
 // Ferramenta que quebra ou falha sem apontar arquivo vira uma linha com o arquivo de configuração dela.
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -75,38 +75,68 @@ function tipos() {
   ])
 }
 
-// o oxlint obedece a comentários que desligam regras; aqui eles são violação
-function supressoes(pasta) {
-  return readdirSync(path.join(ROOT, pasta), { recursive: true })
-    .map((nome) => path.join(pasta, nome))
-    .filter((arquivo) => {
-      const completo = path.join(ROOT, arquivo)
-      return statSync(completo).isFile() && /(eslint|oxlint)-disable/.test(readFileSync(completo, 'utf8'))
-    })
+// os arquivos vão um a um: varrendo a pasta, o oxlint obedece ao .gitignore mesmo com --no-ignore
+function oxlint(pasta, arquivos) {
+  const r = rodar(pasta, 'oxlint/bin/oxlint', [
+    ...['-c', '../.oxlintrc.json', '--disable-nested-config', '--no-ignore'],
+    ...['--deny-warnings', '-f', 'json', ...arquivos],
+  ])
+  try {
+    const { diagnostics, number_of_files: lidos } = JSON.parse(r.stdout)
+    return { ...r, achados: diagnostics, completo: lidos === arquivos.length }
+  } catch {
+    return { ...r, achados: [], completo: false } // sem JSON: a ferramenta quebrou
+  }
 }
 
-function lint() {
-  const arquivos = ['api', 'web'].flatMap((pasta) => {
-    const r = rodar(pasta, 'oxlint/bin/oxlint', [
-      ...['-c', '../.oxlintrc.json', '--disable-nested-config', '--no-ignore'],
-      ...['--deny-warnings', '-f', 'json', '.'],
-    ])
-    let achados = []
-    try {
-      achados = JSON.parse(r.stdout).diagnostics
-    } catch {
-      // sem JSON: a ferramenta quebrou, e a saída crua é impressa abaixo
+// o oxlint não acusa import sem uso em .d.ts; uma cópia com nome .ts faz ele acusar
+function importsSemUso(declaracoes) {
+  if (declaracoes.length === 0) return []
+  const temp = mkdtempSync(path.join(tmpdir(), 'balcao-gates-'))
+  try {
+    const copias = declaracoes.map((arquivo, i) => {
+      const copia = path.join(temp, `${i}.ts`)
+      copyFileSync(path.join(ROOT, arquivo), copia)
+      return copia
+    })
+    const r = oxlint('api', copias)
+    if (!r.completo) {
+      process.stdout.write(r.saida)
+      return ['.oxlintrc.json']
     }
-    for (const d of achados) {
+    return r.achados
+      .filter((d) => d.message.includes('is imported but never used'))
+      .map((d) => {
+        const arquivo = declaracoes[parseInt(path.basename(d.filename), 10)]
+        console.log(`${arquivo} ${d.message}`)
+        return arquivo
+      })
+  } finally {
+    rmSync(temp, { recursive: true, force: true })
+  }
+}
+
+// o compilador e o lint obedecem a comentários que os desligam; aqui eles são violação
+const SUPRESSAO = /(eslint|oxlint)-disable|@ts-(ignore|expect-error|nocheck)/i
+
+function lint() {
+  return ['api', 'web'].flatMap((pasta) => {
+    const arquivos = codigo(pasta)
+    const r = oxlint(pasta, arquivos.map((arquivo) => path.relative(pasta, arquivo)))
+    for (const d of r.achados) {
       const posicao = d.labels?.[0]?.span
       console.log(`${pasta}/${d.filename}:${posicao?.line}:${posicao?.column} ${d.message}`)
     }
-    if (r.ok) return []
-    if (achados.length === 0) process.stdout.write(r.saida)
-    const comArquivo = achados.filter((d) => d.filename).map((d) => relativo(pasta, d.filename))
-    return comArquivo.length > 0 ? comArquivo : ['.oxlintrc.json']
+    const violacoes = r.achados.filter((d) => d.filename).map((d) => relativo(pasta, d.filename))
+    if (!r.completo || (!r.ok && violacoes.length === 0)) {
+      process.stdout.write(r.saida)
+      violacoes.push('.oxlintrc.json')
+    }
+    const suprimidos = arquivos.filter((arquivo) => SUPRESSAO.test(readFileSync(path.join(ROOT, arquivo), 'utf8')))
+    for (const arquivo of suprimidos) console.log(`${arquivo}: comentário de supressão`)
+    const declaracoes = arquivos.filter((arquivo) => /\.d(\.[^/]+)?\.[mc]?ts$/i.test(arquivo))
+    return [...violacoes, ...suprimidos, ...importsSemUso(declaracoes)]
   })
-  return [...arquivos, ...supressoes('api/src'), ...supressoes('web/src')]
 }
 
 function testes() {
