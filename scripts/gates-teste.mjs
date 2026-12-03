@@ -201,6 +201,58 @@ const CASOS = [
     linhas: ['a.ts', 'b.tsx', 'c.ts', 'd.ts', 'e.ts', 'f.js'].map((nome) => `G8 web/src/zz_gates/${nome}`),
     proibidas: ['G8 web/src/zz_gates/limpo.ts'],
   },
+  {
+    nome: 'ciclo só de tipo, por import(), por export from, em teste e do arquivo com ele mesmo',
+    arquivos: {
+      'api/src/zz_gates/sub/a.ts': "import type { B } from './b'\nexport type A = { b?: B }\n",
+      'api/src/zz_gates/sub/b.ts': "export type B = { a?: import('./a').A }\n",
+      'api/src/zz_gates/c.test.ts': teste("import { d } from './d'\nit('x', () => expect(d).toBeDefined())\nexport const c = 1"),
+      'api/src/zz_gates/d.ts': "export const d = () => import('./c.test')\n",
+      'web/src/zz_gates/index.ts': "export * from './e'\n",
+      'web/src/zz_gates/e.tsx': "import * as todos from '.'\nexport const e = () => <p>{Object.keys(todos)}</p>\n",
+      'web/src/zz_gates/f.ts': "import * as eu from './f'\nexport const f = () => eu\n",
+      // quem só chega a um ciclo não faz parte dele
+      'web/src/zz_gates/limpo.ts': "export { f } from './f'\n",
+    },
+    linhas: [
+      'G9 api/src/zz_gates/sub/a.ts',
+      'G9 api/src/zz_gates/sub/b.ts',
+      'G9 api/src/zz_gates/c.test.ts',
+      'G9 api/src/zz_gates/d.ts',
+      'G9 web/src/zz_gates/index.ts',
+      'G9 web/src/zz_gates/e.tsx',
+      'G9 web/src/zz_gates/f.ts',
+    ],
+    proibidas: ['G9 web/src/zz_gates/limpo.ts'],
+  },
+  {
+    nome: 'arquivo e export sem uso, com os nomes e marcadores que costumam escapar',
+    arquivos: {
+      // index.ts é entrada por padrão no knip; .gitignore e CSS não escondem nada
+      'api/src/zz_gates/sub/index.ts': 'export const a = 1\n',
+      'api/src/zz_gates/.gitignore': '*\n',
+      'web/src/zz_gates/b.tsx': 'export default function B() { return null }\n',
+      'web/src/zz_gates/c.css': 'p { margin: 0 }\n',
+      'api/src/zz_gates/d.ts': 'export const usado = 1\nexport type Sobra = number\n',
+      'api/src/zz_gates/e.ts': '/** @public */\nexport const e = 1\nexport enum E { A, B }\n',
+      // export usado só por teste conta como usado
+      'api/src/zz_gates/limpo.ts': 'export const limpo = 1\n',
+      'api/src/zz_gates/f.test.ts': teste(
+        "import { usado } from './d'\nimport { e, E } from './e'\nimport { limpo } from './limpo'\n" +
+          "it('x', () => expect([usado, e, E.A, limpo]).toBeDefined())\nexport const f = 1",
+      ),
+    },
+    linhas: [
+      'G10 api/src/zz_gates/sub/index.ts',
+      'G10 web/src/zz_gates/b.tsx',
+      'G10 web/src/zz_gates/c.css',
+      'G10 api/src/zz_gates/d.ts',
+      'G10 api/src/zz_gates/e.ts',
+      'G10 api/src/zz_gates/f.test.ts',
+    ],
+    proibidas: ['G10 api/src/zz_gates/limpo.ts', 'G10 api/knip.json', 'G10 web/knip.json'],
+    trechos: ['sem uso (types): Sobra', 'sem uso (enumMembers): B', '@public, @beta ou @alias'],
+  },
 ]
 
 const criados = []
