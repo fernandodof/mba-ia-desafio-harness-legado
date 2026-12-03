@@ -181,8 +181,52 @@ function testes() {
 
 // o knip obedece a estes marcadores JSDoc e deixa de acusar o export: aqui eles são violação
 const MARCADOR = /(\/\/.*|\/\*(?:(?!\*\/)[^])*)@(public|beta|alias)\b/
-// o knip também não acusa dependência sem uso nestas seções, que o Balcão não usa
+// dependência nestas seções, que o Balcão não usa, é violação: use dependencies ou devDependencies
 const SECOES_CEGAS = ['peerDependencies', 'optionalDependencies']
+// dependências usadas sem import nem script. O valor é o pacote cujo import justifica a entrada (null: sempre)
+const SEM_IMPORT = {
+  api: {
+    '@types/cors': 'cors', // tipos do cors
+    '@types/express': 'express', // tipos do express
+    '@types/jsonwebtoken': 'jsonwebtoken', // tipos do jsonwebtoken
+    '@types/multer': 'multer', // tipos do multer
+    '@types/node': null, // tipos do Node (process, Buffer, node:*)
+    knip: null, // G10: chamado por este arquivo
+    prisma: '@prisma/client', // CLI de migrate e generate, chamada por scripts/balcao.sh
+    typescript: null, // G1: o tsc é chamado por este arquivo
+  },
+  web: {
+    '@types/react': 'react', // tipos do react
+    '@types/react-dom': 'react-dom', // tipos do react-dom
+    knip: null, // G10: chamado por este arquivo
+    typescript: null, // G1: o tsc é chamado por este arquivo
+  },
+}
+
+// o comando de cada trecho dos scripts ("tsx watch x" chama tsx; watch é só argumento)
+// shortcut: compara o nome do pacote com o comando; CLI de nome diferente do pacote vai em SEM_IMPORT
+const comandos = (scripts) =>
+  Object.values(scripts ?? {}).flatMap((script) =>
+    script.split(/[;&|]+/).map((trecho) => trecho.trim().split(/\s+/).find((p) => p !== 'npx' && !p.includes('='))),
+  )
+
+// G10, dependências: cada uma precisa de um import, de um script que a chame ou de uma entrada em SEM_IMPORT.
+// O knip não serve aqui: para ele, peer (mesmo opcional) de pacote usado e vários @types contam como uso
+function dependenciasSemUso(pasta, pacote) {
+  const importados = fronteiras(ROOT, codigo).pacotesCitados(pasta)
+  const chamados = new Set(comandos(pacote.scripts))
+  const dispensada = (nome) => {
+    if (!Object.hasOwn(SEM_IMPORT[pasta], nome)) return false
+    const justificativa = SEM_IMPORT[pasta][nome]
+    return justificativa === null || importados.has(justificativa)
+  }
+  return Object.keys({ ...pacote.dependencies, ...pacote.devDependencies })
+    .filter((nome) => !importados.has(nome) && !chamados.has(nome) && !dispensada(nome))
+    .map((nome) => {
+      console.log(`${pasta}/package.json: ${nome} sem import nem script (exceção: SEM_IMPORT em scripts/gates.mjs)`)
+      return `${pasta}/package.json ${nome}`
+    })
+}
 
 // as entradas de cada pacote estão em <pacote>/knip.json. --no-gitignore: um .gitignore não esconde arquivo
 // shortcut: o knip não acusa "export * as nome from" sem uso em arquivo que é usado por outro export (arquivo
@@ -190,7 +234,7 @@ const SECOES_CEGAS = ['peerDependencies', 'optionalDependencies']
 function knip(pasta) {
   const r = rodar(pasta, 'knip/bin/knip.js', [
     ...['-c', 'knip.json', '--no-gitignore', '--no-progress', '--reporter', 'json'],
-    ...['--include', 'files,dependencies,exports,types,nsExports,nsTypes,enumMembers,namespaceMembers'],
+    ...['--include', 'files,exports,types,nsExports,nsTypes,enumMembers,namespaceMembers'],
   ])
   let achados = []
   try {
@@ -198,7 +242,7 @@ function knip(pasta) {
       Object.entries(tipos).flatMap(([tipo, itens]) =>
         [itens].flat().map(({ name }) => {
           console.log(`${pasta}/${file}: sem uso (${tipo}): ${name}`)
-          return /ependencies$/i.test(tipo) ? `${pasta}/${file} ${name}` : `${pasta}/${file}`
+          return `${pasta}/${file}`
         }),
       ),
     )
@@ -224,7 +268,7 @@ function semUso() {
         return `${pasta}/package.json ${nome}`
       }),
     )
-    return [...knip(pasta), ...marcados, ...cegas]
+    return [...knip(pasta), ...marcados, ...cegas, ...dependenciasSemUso(pasta, pacote)]
   })
 }
 

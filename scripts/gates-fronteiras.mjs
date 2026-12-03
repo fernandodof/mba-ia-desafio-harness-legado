@@ -7,7 +7,7 @@
 // valor ou tipo derivado (export const db = prisma, export type R = Request) nem o que uma função devolve;
 // seguir os tipos exportados se isso aparecer.
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { createRequire, isBuiltin } from 'node:module'
 import path from 'node:path'
 
 export function fronteiras(ROOT, codigo) {
@@ -377,11 +377,23 @@ export function fronteiras(ROOT, codigo) {
     })
   }
 
+  // G10: os pacotes que o código e as configurações de <pasta> importam. "declare module" não é uso, e módulo
+  // do próprio Node (path, events) não justifica a dependência de mesmo nome
+  function pacotesCitados(pasta) {
+    return new Set(
+      codigo(pasta)
+        .flatMap((arquivo) => imports(ler(arquivo)))
+        .filter(({ no, modulo }) => !(no && ts.isModuleDeclaration(no)) && !/^[./]/.test(modulo) && !isBuiltin(modulo))
+        .map(({ modulo }) => modulo.split('/').slice(0, modulo.startsWith('@') ? 2 : 1).join('/')),
+    )
+  }
+
   const dentro = (arquivos, pasta) => arquivos.filter((arquivo) => arquivo.startsWith(pasta))
   const fora = (arquivos, pasta) => arquivos.filter((arquivo) => !arquivo.startsWith(pasta))
 
   return {
     ciclos,
+    pacotesCitados,
     soltos,
 
     httpSemDados: () =>
