@@ -16,14 +16,17 @@ API (saúde em `/api/health`) e front recarregam sozinhos. Mudou o worker, o `sc
 Não encerre processo que você não iniciou: se uma porta estiver ocupada, avise.
 
 ## Verificar
-Ainda não há comando de gates nem hook. O que existe:
-- `cd api && npm test`: testes unitários (`api/src/**/*.test.ts`), sem banco.
-- `cd api && npx tsc --noEmit` e `cd web && npx tsc --noEmit`: tipos.
+Antes de entregar, na raiz (dependências instaladas pela subida ou por `npm ci` em `api/` e `web/`; não usa banco nem `.env`):
+```bash
+node scripts/gates.mjs    # G1 tipos, G2 lint, G3 testes unitários
+```
+Roda tudo e, se falhar, termina com uma linha `ID arquivo` por violação. Corrija o código: comentário que desliga lint ou tipo é violação. G4 a G10 ainda não são verificadas e não há hook.
+Fora do comando:
 - `cd web && npm run build`: build do front.
 - `cd blackbox && npm ci && npm test`: contrato da API; exige API e worker no ar. Grava dados no banco. Passe a API da cópia em `API_URL=<endereço informado pela subida>` (sem ela, vai em http://localhost:4000).
 - `API_URL=<endereço> node linha-de-base/conferir.mjs`: compara status e corpo do que a suíte não cobre com o código original; mesmas exigências. Diferença é regressão: não regrave para passar.
 
-Os testes em `api/test/integration/` ficam fora desta lista: um deles falha de forma intermitente. Eles apagam os dados do banco de `DATABASE_URL_TEST` (`balcao_test`): nunca aponte para `balcao`.
+Os testes em `api/test/integration/` ficam fora dos gates: um deles falha de forma intermitente. Eles apagam os dados do banco de `DATABASE_URL_TEST` (`balcao_test`): nunca aponte para `balcao`.
 
 ## Contas da seed
 - admin: `admin@balcao.dev` / `Admin@123`
@@ -31,7 +34,7 @@ Os testes em `api/test/integration/` ficam fora desta lista: um deles falha de f
 - cliente: `cliente@balcao.dev` / `Cliente@123`
 
 ## Regras de camada
-São o alvo para código novo. Nada as verifica ainda e o código atual viola algumas: não as copie dele.
+São o alvo para código novo. Dos itens abaixo, os gates só verificam o de `any` e import sem uso; o código atual viola alguns dos outros: não os copie dele.
 - `api/src/http/` não importa `@prisma/client` nem `api/src/repositories/`.
 - `api/src/services/` não importa `express`, `multer` nem `api/src/http/`, nem só tipos.
 - `process.env` só em `api/src/config/`; em `web/src/`, `import.meta.env` só em `web/src/config/`.
