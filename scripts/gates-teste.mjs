@@ -344,7 +344,7 @@ const temp = mkdtempSync(path.join(tmpdir(), 'balcao-gates-teste-'))
 const git = { cwd: ROOT, env: { ...process.env, GIT_INDEX_FILE: path.join(temp, 'index') }, encoding: 'utf8' }
 // um teste é entrada para o knip: arquivo novo que não vira arquivo sem uso (G10)
 const NOVO = 'api/src/zz_gates_hook.test.ts'
-const semErro = teste("it('x', () => {})")
+const semErro = teste("it('x', () => { expect(1).toBe(1) })")
 const comErro = teste("it('x', () => { const n: number = 'muitos'; expect(n).toBeDefined() })")
 const noIndiceENaPasta = (noIndice, naPasta) => () => {
   plantar({ [NOVO]: noIndice })
