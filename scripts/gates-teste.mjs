@@ -342,7 +342,10 @@ for (const { nome, arquivos, linhas, proibidas = [], trechos = [] } of CASOS) {
 // o pre-commit julga o índice, não a pasta de trabalho; um índice temporário deixa o do repositório intacto
 const temp = mkdtempSync(path.join(tmpdir(), 'balcao-gates-teste-'))
 const git = { cwd: ROOT, env: { ...process.env, GIT_INDEX_FILE: path.join(temp, 'index') }, encoding: 'utf8' }
-const NOVO = 'api/src/zz_gates_hook.ts'
+// um teste é entrada para o knip: arquivo novo que não vira arquivo sem uso (G10)
+const NOVO = 'api/src/zz_gates_hook.test.ts'
+const semErro = teste("it('x', () => {})")
+const comErro = teste("it('x', () => { const n: number = 'muitos'; expect(n).toBeDefined() })")
 const noIndiceENaPasta = (noIndice, naPasta) => () => {
   plantar({ [NOVO]: noIndice })
   execFileSync('git', ['add', NOVO], git)
@@ -350,12 +353,12 @@ const noIndiceENaPasta = (noIndice, naPasta) => () => {
 }
 try {
   for (const [nome, preparar, esperado, mensagem = ''] of [
-    ['pre-commit barra erro que está no índice e já foi corrigido na pasta', noIndiceENaPasta(erroDeTipo, 'export const n = 1\n'), 1],
-    ['pre-commit ignora erro que está só na pasta', noIndiceENaPasta('export const n = 1\n', erroDeTipo), 0],
+    ['pre-commit barra erro que está no índice e já foi corrigido na pasta', noIndiceENaPasta(comErro, semErro), 1, 'os gates falharam'],
+    ['pre-commit ignora erro que está só na pasta', noIndiceENaPasta(semErro, comErro), 0],
     [
       'pre-commit ignora arquivo marcado com git add -N, mesmo apagado depois',
       () => {
-        const marcados = ['api/src/zz_gates_hook.test.ts', 'api/src/zz_gates_apagado.test.ts']
+        const marcados = [NOVO, 'api/src/zz_gates_apagado.test.ts']
         plantar(Object.fromEntries(marcados.map((arquivo) => [arquivo, teste("it('x', () => {})")])))
         execFileSync('git', ['add', '-N', ...marcados], git)
         rmSync(path.join(ROOT, marcados[1]))
