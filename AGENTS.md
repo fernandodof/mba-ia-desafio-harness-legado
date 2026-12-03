@@ -7,7 +7,7 @@ Na raiz:
 bash scripts/balcao.sh subir      # banco, npm ci, migrations, seed, API, worker e front; pode repetir
 bash scripts/balcao.sh derrubar   # encerra o que a subida desta cópia iniciou; os dados ficam
 ```
-A subida informa endereços, banco, anexos e a pasta dos logs (`.balcao/`). Banco que já estava no ar antes dela continua no ar.
+A subida informa endereços, banco, anexos e a pasta dos logs (`.balcao/`). Banco que já estava no ar antes dela continua no ar. A configuração vem de `api/.env`: a subida ignora essas variáveis exportadas no terminal.
 API (http://localhost:4000, saúde em `/api/health`) e front (http://localhost:5173) recarregam sozinhos. Mudou o worker, o `schema.prisma` ou uma dependência? Rode `subir` de novo.
 As portas 4000, 5173 e 5432 são fixas: só uma cópia sobe por vez. A IA é fake por padrão: nela, `[falha-ia]` no título faz a triagem falhar.
 Não encerre processo que você não iniciou: se uma porta estiver ocupada, avise.

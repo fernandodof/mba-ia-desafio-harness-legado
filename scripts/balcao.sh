@@ -93,6 +93,8 @@ esperar() {
 # shortcut: duas subidas simultâneas na mesma cópia não são protegidas; pôr uma trava se isso acontecer.
 subir() {
   local c porta rodando i
+  # variável exportada no terminal venceria o api/.env (e NODE_ENV=production faria o npm ci pular dependências)
+  unset DATABASE_URL UPLOAD_DIR AI_MODE JWT_SECRET OPENAI_API_KEY TRIAGE_INTERVAL_MS NODE_ENV
   for c in docker node npm ps; do
     command -v "$c" >/dev/null || falhar "falta o comando $c"
   done
