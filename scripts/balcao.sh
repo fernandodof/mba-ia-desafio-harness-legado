@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
 # Sobe e derruba o Balcão desta cópia: bash scripts/balcao.sh subir|derrubar
-# Roda no Bash 3.2 (macOS) e no Linux. Estado desta cópia (PIDs e logs) em .balcao/.
+# Roda no Bash 3.2 (macOS) e no Linux. Estado desta cópia (PIDs, logs, portas e anexos) em .balcao/.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT=$(pwd -P)
 ESTADO="$ROOT/.balcao"
-API_PORT=4000
-WEB_PORT=5173
-DB_PORT=5432
 SERVICOS="api worker web"
 
 falhar() {
@@ -25,6 +22,34 @@ porta_ocupada() {
       const s = net.connect({ port: Number(process.argv[1]), host })
       s.on("connect", () => { ocupada = true; s.destroy(); fim() }).on("error", fim)
     }' "$1"
+}
+
+# O projeto Compose (e o volume do banco) vem do caminho completo: pastas de mesmo nome não colidem.
+identificar() {
+  PROJETO=balcao-$(node -e 'console.log(require("crypto").createHash("sha1").update(process.argv[1]).digest("hex").slice(0, 10))' "$ROOT")
+}
+
+compose() {
+  docker compose -p "$PROJETO" -f "$ROOT/docker-compose.yml" "$@"
+}
+
+# Portas desta cópia: derivadas do caminho, pulando as ocupadas, e guardadas para as próximas subidas.
+# shortcut: não enxerga as portas de uma cópia derrubada; se duas coincidirem, apague .balcao/portas de uma.
+escolher_portas() {
+  local dono= n= i=0
+  [ ! -f "$ESTADO/portas" ] || read -r dono n <"$ESTADO/portas"
+  if [ "$dono" != "$PROJETO" ]; then # primeira subida, ou .balcao/ copiado de outra pasta
+    n=$((16#${PROJETO#balcao-} % 2000))
+    while porta_ocupada $((20000 + n)) || porta_ocupada $((22000 + n)) || porta_ocupada $((24000 + n)); do
+      n=$(((n + 1) % 2000))
+      i=$((i + 1))
+      [ $i -lt 100 ] || falhar "não achei três portas livres"
+    done
+    echo "$PROJETO $n" >"$ESTADO/portas"
+  fi
+  API_PORT=$((20000 + n))
+  WEB_PORT=$((22000 + n))
+  DB_PORT=$((24000 + n))
 }
 
 # http_ok <porta> <caminho>. Testa IPv4 e IPv6: no Linux o Vite pode escutar só em ::1 e o fetch de "localhost" ir só em 127.0.0.1.
@@ -67,10 +92,10 @@ parar() {
   done
 }
 
-# iniciar <serviço> <pasta> <script npm>: em segundo plano, num grupo de processos próprio.
+# iniciar <serviço> <pasta> <script npm> [argumentos]: em segundo plano, num grupo de processos próprio.
 iniciar() {
   set -m
-  nohup bash -c 'cd "$1" && npm run "$2"; exit $?' balcao "$ROOT/$2" "$3" >"$ESTADO/$1.log" 2>&1 </dev/null &
+  nohup bash -c 'cd "$1" && shift && npm run "$@"; exit $?' balcao "$ROOT/$2" "${@:3}" >"$ESTADO/$1.log" 2>&1 </dev/null &
   echo $! >"$ESTADO/$1.pid"
   set +m
 }
@@ -97,31 +122,46 @@ esperar() {
   vivo "$s" || nao_subiu "$s"
 }
 
+# no_ar <serviço> <linha do log> <porta> <caminho>. A linha prova que foi o nosso processo que abriu a porta:
+# só a resposta HTTP poderia vir de outro programa (o tsx watch continua vivo depois de um EADDRINUSE).
+no_ar() {
+  grep -qF "$2" "$ESTADO/$1.log" && http_ok "$3" "$4"
+}
+
 # shortcut: duas subidas simultâneas na mesma cópia não são protegidas; pôr uma trava se isso acontecer.
 subir() {
   local c porta rodando i
   # variável exportada no terminal venceria o api/.env (e NODE_ENV=production faria o npm ci pular dependências)
-  unset DATABASE_URL UPLOAD_DIR AI_MODE JWT_SECRET OPENAI_API_KEY TRIAGE_INTERVAL_MS NODE_ENV
+  unset AI_MODE JWT_SECRET OPENAI_API_KEY TRIAGE_INTERVAL_MS NODE_ENV
   for c in docker node npm ps; do
     command -v "$c" >/dev/null || falhar "falta o comando $c"
   done
   mkdir -p "$ESTADO"
 
   parar # antes do npm ci, que apaga o node_modules de quem estiver rodando
+  identificar
+  escolher_portas
+  # O ambiente vence o api/.env e o web/.env*: um arquivo antigo ou o terminal não desfazem o isolamento.
+  export DB_PORT PORT=$API_PORT
+  export DATABASE_URL="postgresql://balcao:balcao@localhost:$DB_PORT/balcao"
+  export UPLOAD_DIR="$ESTADO/uploads"
+  export CORS_ORIGIN="http://localhost:$WEB_PORT"
+  export VITE_API_URL="http://localhost:$API_PORT"
+  mkdir -p "$UPLOAD_DIR"
   for porta in $API_PORT $WEB_PORT; do
-    ! porta_ocupada "$porta" || falhar "porta $porta ocupada por um processo que não é desta subida; encerre-o você mesmo e rode de novo"
+    ! porta_ocupada "$porta" || falhar "porta $porta ocupada por um processo que não é desta subida; encerre-o você mesmo (ou apague $ESTADO/portas para escolher outras) e rode de novo"
   done
 
-  rodando=$(docker compose ps -q --status running db)
+  rodando=$(compose ps -q --status running db)
   if [ -z "$rodando" ]; then
-    ! porta_ocupada "$DB_PORT" || falhar "porta $DB_PORT ocupada por um programa que não é o banco desta cópia"
+    ! porta_ocupada "$DB_PORT" || falhar "porta $DB_PORT ocupada por um programa que não é o banco desta cópia (ou apague $ESTADO/portas para escolher outras)"
     : >"$ESTADO/banco-iniciado"
   fi
-  docker compose up -d db
+  compose up -d db
   i=0
-  until docker compose exec -T db pg_isready -q -h localhost -U balcao; do
+  until compose exec -T db pg_isready -q -h localhost -U balcao; do
     i=$((i + 1))
-    [ $i -lt 60 ] || falhar "o Postgres não ficou pronto (veja: docker compose logs db)"
+    [ $i -lt 60 ] || falhar "o Postgres não ficou pronto (veja: docker compose -p $PROJETO logs db)"
     sleep 1
   done
 
@@ -132,13 +172,12 @@ subir() {
 
   trap parar EXIT # se algo falhar daqui em diante, não deixa meia subida no ar
   trap 'exit 130' INT TERM
-  export PORT=$API_PORT
   iniciar api api dev
-  esperar api http_ok "$API_PORT" /api/health
+  esperar api no_ar api "API rodando em http://localhost:$API_PORT" "$API_PORT" /api/health
   iniciar worker api worker
   esperar worker grep -q 'worker de triagem rodando' "$ESTADO/worker.log"
-  iniciar web web dev
-  esperar web http_ok "$WEB_PORT" /
+  iniciar web web dev -- --port "$WEB_PORT"
+  esperar web no_ar web "ready in" "$WEB_PORT" /
 
   sleep 3 # tempo para o worker fazer a primeira consulta ao banco
   for c in $SERVICOS; do
@@ -151,12 +190,9 @@ subir() {
   echo "Balcão no ar."
   echo "  API:      http://localhost:$API_PORT (saúde: /api/health)"
   echo "  Front:    http://localhost:$WEB_PORT"
-  (cd api && node --env-file=.env -e '
-    const banco = new URL(process.env.DATABASE_URL)
-    banco.password = ""
-    console.log("  Banco:    " + banco.href)
-    console.log("  Anexos:   " + require("path").resolve(process.env.UPLOAD_DIR || "/tmp/balcao/uploads"))
-    console.log("  IA:       " + (process.env.AI_MODE === "openai" ? "openai" : "fake"))')
+  echo "  Banco:    postgresql://balcao@localhost:$DB_PORT/balcao (projeto Compose $PROJETO)"
+  echo "  Anexos:   $UPLOAD_DIR"
+  echo "  IA:       $(cd api && node --env-file=.env -p 'process.env.AI_MODE === "openai" ? "openai" : "fake"')"
   echo "  Logs:     $ESTADO/"
   echo "  Derrubar: bash scripts/balcao.sh derrubar"
 }
@@ -164,7 +200,8 @@ subir() {
 derrubar() {
   parar
   if [ -f "$ESTADO/banco-iniciado" ]; then
-    docker compose down # sem -v: os dados ficam no volume
+    identificar
+    compose down # sem -v: os dados ficam no volume
     rm -f "$ESTADO/banco-iniciado"
   else
     echo "banco: esta subida não o iniciou; nada a fazer"
