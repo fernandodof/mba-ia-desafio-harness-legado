@@ -135,3 +135,9 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** o mesmo agente (commit `7f53448`) não cobriu `export { process as p }` na G5, `new URL(caminho, import.meta.url)` e curinga que alcança `api/` na G8, nem `createRequire` renomeado e JSDoc em `.js` na G7 e na G8. Uma revisão percebeu.
 - **Mudança no harness:** os gates barram essas formas, o autoteste planta cada uma e o que ainda escapa está no comentário `shortcut:` do verificador.
 - **Commit:** `135cca2525da14e2bc9a8def522a6ac8a0d4684f`
+
+## 2026-12-03: G4 e G6 deixavam passar o repasse embrulhado e o JSDoc em `.js`
+
+- **O que aconteceu:** o agente do Claude Code que acrescentou a G4 e a G6 (commit `db8cf93`) só reconhecia `export default prisma` com o identificador nu e não olhava o JSDoc na busca pelos tipos globais `Express.*`. `export default (prisma)` ou `prisma as unknown` num arquivo de `utils/` deixava uma rota chegar ao banco, e um serviço `.js` tipado com `Express.Request` passava. Uma revisão percebeu.
+- **Mudança no harness:** a G4 e a G6 desembrulham o valor do `export default` e do `export =`, a G6 lê o JSDoc dos `.js`, e o autoteste planta esses casos.
+- **Commit:** `787163263911a2e77e1c6120d268779b0e77c637`
