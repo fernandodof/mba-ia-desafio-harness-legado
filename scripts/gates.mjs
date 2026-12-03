@@ -6,6 +6,7 @@ import { copyFileSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmS
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { fronteiras } from './gates-fronteiras.mjs'
 
 const ROOT = realpathSync.native(fileURLToPath(new URL('..', import.meta.url)))
 
@@ -183,6 +184,9 @@ const GATES = [
   ['G1', tipos],
   ['G2', lint],
   ['G3', testes],
+  ['G5', () => fronteiras(ROOT, codigo).ambiente()],
+  ['G7', () => fronteiras(ROOT, codigo).pacoteOpenai()],
+  ['G8', () => fronteiras(ROOT, codigo).frontSemApi()],
 ]
 
 const violacoes = new Set()

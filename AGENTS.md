@@ -18,9 +18,9 @@ Não encerre processo que você não iniciou: se uma porta estiver ocupada, avis
 ## Verificar
 Antes de entregar, na raiz (dependências instaladas pela subida ou por `npm ci` em `api/` e `web/`; não usa banco nem `.env`):
 ```bash
-node scripts/gates.mjs    # G1 tipos, G2 lint, G3 testes unitários
+node scripts/gates.mjs    # G1 tipos, G2 lint, G3 testes, G5 ambiente, G7 openai, G8 front sem api/
 ```
-Roda tudo e, se falhar, termina com uma linha `ID arquivo` por violação. Corrija o código: comentário que desliga lint ou tipo, teste pulado, `todo` ou `it.fails` e arquivo que o `tsc` não lê são violações. G4 a G10 ainda não são verificadas.
+Roda tudo e, se falhar, termina com uma linha `ID arquivo` por violação. Corrija o código: comentário que desliga lint ou tipo, teste pulado, `todo` ou `it.fails` e arquivo que o `tsc` não lê são violações. G4, G6, G9 e G10 ainda não são verificadas.
 Mexeu nos gates ou no hook? Com o `git status` limpo, rode `node scripts/gates-teste.mjs` (planta violações, confere e apaga).
 
 Hook: `subir` ativa `.githooks/` (`core.hooksPath`, vale em todas as worktrees do clone). Antes de commit e de merge sem conflito, roda os gates (tipos, lint, testes) e bloqueia se falharem; rebase, cherry-pick e revert não passam por ele.
@@ -39,12 +39,12 @@ Os testes em `api/test/integration/` ficam fora dos gates: um deles falha de for
 - cliente: `cliente@balcao.dev` / `Cliente@123`
 
 ## Regras de camada
-São o alvo para código novo. Destas, os gates só verificam o `any` explícito; o código atual viola algumas das outras: não as copie dele.
+São o alvo para código novo. Os gates verificam as marcadas e o `any` explícito (G2); o código atual viola algumas das outras: não as copie dele.
 - `api/src/http/` não importa `@prisma/client` nem `api/src/repositories/`.
 - `api/src/services/` não importa `express`, `multer` nem `api/src/http/`, nem só tipos.
-- `process.env` só em `api/src/config/`; em `web/src/`, `import.meta.env` só em `web/src/config/`.
-- `openai` só é importado em `api/src/integrations/`.
-- `web/` não importa nada de `api/`, nem só tipos.
+- G5: em `api/src/`, `process.env` só em `api/src/config/` (não copie nem desestruture o `process`); em `web/src/`, `import.meta.env` só em `web/src/config/`.
+- G7: `openai` só é importado em `api/src/integrations/`.
+- G8: `web/` não importa nada de `api/`, nem só tipos (o front declara os seus).
 - Sem import circular; sem arquivo, export ou dependência sem uso; sem `any` explícito.
 
 ## Convenções

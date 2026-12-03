@@ -1,11 +1,12 @@
 import { PrismaClient } from '@prisma/client'
 import { classifyTicket } from '../integrations/ai-client'
+import { settings } from '../config/settings'
 
 const prisma = new PrismaClient({
-  datasources: { db: { url: process.env.DATABASE_URL } },
+  datasources: { db: { url: settings.databaseUrl } },
 })
 
-const interval = Number(process.env.TRIAGE_INTERVAL_MS || 2000)
+const interval = settings.triageIntervalMs
 
 async function runOnce() {
   const tickets = await prisma.ticket.findMany({

@@ -123,3 +123,15 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** o subagente do Claude Code que fez `subir` ativar o hook (commit `f6cde9c`) não tratou a falha do `git config`. Com `.git/config.lock` presente, ou duas primeiras ativações simultâneas em worktrees, `subir` saía com código 255, sem dizer o que fazer. Uma revisão percebeu.
 - **Mudança no harness:** `subir` tenta de novo por alguns instantes, aceita a configuração já gravada por outra e, se não der, falha explicando.
 - **Commit:** `e3098c66cec9f4c3adaefdb574853d3efeddd715`
+
+## 2026-12-03: gate de ambiente barrava código que não lê o ambiente
+
+- **O que aconteceu:** o agente do Claude Code que escreveu `scripts/gates-fronteiras.mjs` (commit `7f53448`) tratou como violação da G5 todo `globalThis` não usado para ler um membro fixo, o `import process from 'node:process'` e o `typeof process`. O singleton usual do Prisma seria barrado no commit. Uma revisão percebeu.
+- **Mudança no harness:** a G5 ignora `typeof`, aceita o `process` importado como default e segue o apelido local de `globalThis`; o autoteste exige que o singleton passe.
+- **Commit:** `135cca2525da14e2bc9a8def522a6ac8a0d4684f`
+
+## 2026-12-03: gates de fronteira deixavam passar outras formas do mesmo erro
+
+- **O que aconteceu:** o mesmo agente (commit `7f53448`) não cobriu `export { process as p }` na G5, `new URL(caminho, import.meta.url)` e curinga que alcança `api/` na G8, nem `createRequire` renomeado e JSDoc em `.js` na G7 e na G8. Uma revisão percebeu.
+- **Mudança no harness:** os gates barram essas formas, o autoteste planta cada uma e o que ainda escapa está no comentário `shortcut:` do verificador.
+- **Commit:** `135cca2525da14e2bc9a8def522a6ac8a0d4684f`
