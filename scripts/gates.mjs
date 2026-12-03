@@ -38,6 +38,13 @@ function codigo(pasta, dir = pasta) {
 
 const TSC = 'typescript/bin/tsc'
 
+// no pre-commit o node_modules é um link para o da cópia, e o tsc aponta o caminho real, fora da raiz
+const instalada = (arquivo) =>
+  /^(\.\.\/)*((api|web)\/)?node_modules\//.test(arquivo) ||
+  ['api', 'web'].some((pasta) =>
+    path.resolve(ROOT, arquivo).startsWith(realpathSync.native(path.join(ROOT, pasta, 'node_modules')) + path.sep),
+  )
+
 // semDependencias: ignora o que é apontado dentro de node_modules (os tipos de terceiros têm erros próprios)
 // shortcut: augmentation nossa cujo erro o tsc só aponta em node_modules passa; comparar com os erros de
 // terceiros sem os nossos .d.ts se isso virar problema
@@ -46,7 +53,7 @@ function compilar(pasta, extra, semDependencias) {
   if (r.ok) return []
   const erros = [...r.saida.matchAll(/^(.+?)\(\d+,\d+\): error TS.*(?:\n .*)*/gm)]
     .map((m) => ({ texto: m[0], arquivo: relativo(pasta, m[1]) }))
-    .filter((e) => !semDependencias || !/^(\.\.\/)*((api|web)\/)?node_modules\//.test(e.arquivo))
+    .filter((e) => !semDependencias || !instalada(e.arquivo))
   const arquivos = erros.map((e) => e.arquivo)
   const geral = /^error TS/m.test(r.saida)
   const quebrou = !/error TS\d/.test(r.saida)
