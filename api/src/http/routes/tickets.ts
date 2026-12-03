@@ -1,19 +1,13 @@
 import { Router } from 'express'
 import multer from 'multer'
-import { asyncHandler, HttpError } from '../errors'
+import { attachmentService, authService, ticketService } from '../../container'
+import { HttpError } from '../../domain/errors'
+import { asyncHandler } from '../errors'
 import { requireAuth } from '../middlewares/auth'
-import { TicketService } from '../../services/ticket-service'
-import { ticketRepository } from '../../repositories/ticket-repository'
-import { replyRepository } from '../../repositories/reply-repository'
-import { attachmentRepository } from '../../repositories/attachment-repository'
-import { AttachmentService } from '../../services/attachment-service'
-import { userRepository } from '../../repositories/user-repository'
 import { ReplyWithAuthor, Ticket } from '../../domain/ticket'
 import { suggestReply } from '../../integrations/ai-client'
 
 const router = Router()
-const ticketService = new TicketService(ticketRepository, replyRepository)
-const attachmentService = new AttachmentService(attachmentRepository, ticketService)
 const upload = multer({ storage: multer.memoryStorage() })
 
 export function toTicketJson(t: Ticket) {
@@ -102,7 +96,7 @@ router.post(
   '/:id/attachments',
   upload.single('file'),
   asyncHandler(async (req, res) => {
-    const attachment = await attachmentService.upload(req, req.params.id)
+    const attachment = await attachmentService.upload(req.user, req.params.id, req.file)
     res.status(201).json(attachment)
   }),
 )
@@ -114,7 +108,7 @@ router.post(
       throw new HttpError(403, 'forbidden', 'Só atendentes e admins podem pedir sugestão')
     }
     const ticket = await ticketService.getById(req.user, req.params.id)
-    const customer = await userRepository.findById(ticket.customerId)
+    const customer = await authService.getProfile(ticket.customerId)
     const customerName = customer ? customer.name : 'cliente'
 
     const suggestion = await suggestReply({ customerName, title: ticket.title, description: ticket.description })

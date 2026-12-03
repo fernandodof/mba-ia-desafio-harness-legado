@@ -1,15 +1,6 @@
 import { NextFunction, Request, Response } from 'express'
+import { HttpError } from '../domain/errors'
 import type { AuthRequest } from './middlewares/auth'
-
-export class HttpError extends Error {
-  constructor(
-    public status: number,
-    public code: string,
-    message: string,
-  ) {
-    super(message)
-  }
-}
 
 export function asyncHandler(fn: (req: AuthRequest, res: Response, next: NextFunction) => Promise<unknown>) {
   return (req: Request, res: Response, next: NextFunction) => {

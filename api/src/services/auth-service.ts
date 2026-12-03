@@ -31,6 +31,11 @@ export class AuthService {
     return serializeUser(user)
   }
 
+  async getProfile(id: string) {
+    const user = await this.users.findById(id)
+    return user ? serializeUser(user) : null
+  }
+
   async login(input: z.infer<typeof loginSchema>) {
     const user = await this.users.findByEmail(input.email)
     if (!user) throw new InvalidCredentialsError('E-mail ou senha inválidos')
