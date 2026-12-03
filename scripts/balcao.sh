@@ -16,7 +16,7 @@ falhar() {
 # Liga o hook versionado (.githooks/pre-commit). Hooks que o usuário já tinha não são desligados: aí só avisa.
 # A configuração é do repositório e vale em todas as worktrees; em branch sem .githooks/ nenhum hook roda.
 ativar_hook() {
-  local atual pasta h motivo=
+  local atual pasta h motivo= i=0
   HOOK="NÃO ativado: esta pasta não é a raiz de um repositório Git"
   [ "$(git rev-parse --show-toplevel 2>/dev/null)" -ef "$ROOT" ] || return 0
   HOOK="pre-commit ativo (.githooks/pre-commit: tipos, lint e demais gates)"
@@ -32,7 +32,12 @@ ativar_hook() {
     done
   fi
   if [ -z "$motivo" ]; then
-    git config core.hooksPath .githooks
+    # outra worktree pode estar gravando a mesma configuração agora: insiste, e vale se ela já ficou como queremos
+    until git config core.hooksPath .githooks 2>/dev/null || [ "$(git config --get core.hooksPath)" = .githooks ]; do
+      i=$((i + 1))
+      [ $i -lt 10 ] || falhar "não consegui ativar o hook: git config core.hooksPath .githooks falhou. Se existe $(git rev-parse --git-common-dir)/config.lock e nenhum Git está rodando, apague-o e rode de novo"
+      sleep 0.2
+    done
     return 0
   fi
   HOOK="NÃO ativado: $motivo"
