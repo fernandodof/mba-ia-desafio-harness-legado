@@ -87,3 +87,9 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** o mesmo subagente (commit `0c4f4ee`) olhava só o código de saída do vitest e o status por arquivo. `it.skip` e `it.todo` com corpo que falha passavam, e erro não tratado saía como `G3 api/vitest.config.mts` ou sumia se outro teste falhasse. Uma revisão percebeu.
 - **Mudança no harness:** `scripts/gates-reporter.mjs` exige que cada teste tenha passado e atribui o erro não tratado ao arquivo; teste que o vitest não roda também é violação.
 - **Commit:** `0600540f00d55007f836e8074333171fbcbb181f`
+
+## 2026-12-03: AGENTS.md commitado com mais de 60 linhas
+
+- **O que aconteceu:** o subagente do Claude Code que descreveu o hook (commit `6973e0e`) encadeou `wc -l` e `git commit` sem conferir o número: o `AGENTS.md` entrou com 61 linhas, acima do limite do `ENUNCIADO.md`, que o próprio arquivo não citava. O próprio subagente percebeu na saída do comando.
+- **Mudança no harness:** o pre-commit bloqueia `AGENTS.md` com mais de 60 linhas, e o arquivo cita o limite.
+- **Commit:** `4103e2fc7a28cdefcd98fb4a7005dd3ccebfe00b`
