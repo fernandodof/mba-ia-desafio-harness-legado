@@ -7,7 +7,7 @@ Na raiz:
 bash scripts/balcao.sh subir      # banco, npm ci, migrations, seed, API, worker e front; pode repetir
 bash scripts/balcao.sh derrubar   # encerra os processos e o banco desta cópia; os dados ficam
 ```
-`derrubar` não mata processo que não reconhece: avisa o PID, e você relata.
+`derrubar` não mata processo que não reconhece: avisa o PID, e você relata. `subir` para enquanto restar um desses.
 A subida informa endereços, banco, anexos e a pasta dos logs (`.balcao/`).
 Cada cópia (clone ou worktree) tem portas, banco (projeto Compose e volume próprios), anexos (`.balcao/uploads`) e worker seus, definidos pelo caminho da pasta: use os endereços que a subida informar, não 4000/5173. As portas ficam em `.balcao/portas`; apague o arquivo só para escolher outras.
 A subida define `DATABASE_URL`, `UPLOAD_DIR`, `PORT`, `CORS_ORIGIN` e a URL da API no front, vencendo `api/.env`; o resto (IA, JWT, intervalo do worker) vem de `api/.env`. Essas variáveis exportadas no terminal são ignoradas. Comandos npm rodados à mão usam `api/.env`, não o banco da cópia.

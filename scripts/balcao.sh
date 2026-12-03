@@ -27,6 +27,10 @@ porta_ocupada() {
 # O projeto Compose (e o volume do banco) vem do caminho completo: pastas de mesmo nome não colidem.
 identificar() {
   PROJETO=balcao-$(node -e 'console.log(require("crypto").createHash("sha1").update(process.argv[1]).digest("hex").slice(0, 10))' "$ROOT")
+  local anterior=
+  [ ! -f "$ESTADO/portas" ] || read -r anterior _ <"$ESTADO/portas" || true
+  [ -z "$anterior" ] || [ "$anterior" = "$PROJETO" ] ||
+    echo "AVISO: .balcao/ veio de outra pasta (movida ou copiada). O projeto Compose gravado nele, $anterior, não é desta cópia e não foi tocado; se a pasta foi movida, o banco antigo pode continuar no ar." >&2
 }
 
 compose() {
@@ -73,7 +77,6 @@ grupo_desta_copia() {
 
 # Encerra o grupo de processos (npm e filhos) de cada serviço que a subida iniciou. Nunca por porta.
 # Grupo vivo que não é reconhecido fica como está, com o arquivo de PID, e marca RESTOU.
-# shortcut: um "subir" seguinte sobrescreve esse arquivo; guardar à parte se o aviso não bastar.
 parar() {
   local s g i
   RESTOU=
@@ -138,8 +141,9 @@ subir() {
   done
   mkdir -p "$ESTADO"
 
-  parar # antes do npm ci, que apaga o node_modules de quem estiver rodando
   identificar
+  parar # antes do npm ci, que apaga o node_modules de quem estiver rodando
+  [ -z "$RESTOU" ] || falhar "há grupos vivos não reconhecidos (avisos acima) e a subida sobrescreveria seus PIDs. Encerre-os se forem seus (senão, relate); se os PIDs não são desta cópia, apague os $ESTADO/*.pid. Depois rode de novo"
   escolher_portas
   # O ambiente vence o api/.env e o web/.env*: um arquivo antigo ou o terminal não desfazem o isolamento.
   export DB_PORT PORT=$API_PORT
