@@ -185,6 +185,8 @@ const MARCADOR = /(\/\/.*|\/\*(?:(?!\*\/)[^])*)@(public|beta|alias)\b/
 const SECOES_CEGAS = ['peerDependencies', 'optionalDependencies']
 
 // as entradas de cada pacote estão em <pacote>/knip.json. --no-gitignore: um .gitignore não esconde arquivo
+// shortcut: o knip não acusa "export * as nome from" sem uso em arquivo que é usado por outro export (arquivo
+// novo sem uso e o que o módulo reexportado deixa sobrando ele acusa); conferir isso aqui se aparecer.
 function knip(pasta) {
   const r = rodar(pasta, 'knip/bin/knip.js', [
     ...['-c', 'knip.json', '--no-gitignore', '--no-progress', '--reporter', 'json'],

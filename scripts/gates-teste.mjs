@@ -230,6 +230,8 @@ const CASOS = [
     arquivos: {
       // index.ts é entrada por padrão no knip; .gitignore e CSS não escondem nada
       'api/src/zz_gates/sub/index.ts': 'export const a = 1\n',
+      // sem a entrada própria do vitest em knip.json, o plugin dele trata __mocks__ como entrada
+      'api/src/zz_gates/__mocks__/m.ts': 'export const m = 1\n',
       'api/src/zz_gates/.gitignore': '*\n',
       'web/src/zz_gates/b.tsx': 'export default function B() { return null }\n',
       'web/src/zz_gates/c.css': 'p { margin: 0 }\n',
@@ -244,6 +246,7 @@ const CASOS = [
     },
     linhas: [
       'G10 api/src/zz_gates/sub/index.ts',
+      'G10 api/src/zz_gates/__mocks__/m.ts',
       'G10 web/src/zz_gates/b.tsx',
       'G10 web/src/zz_gates/c.css',
       'G10 api/src/zz_gates/d.ts',

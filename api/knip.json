@@ -1,5 +1,6 @@
 {
   "entry": ["src/main.ts", "src/jobs/triage-worker.ts", "prisma/seed.ts", "src/**/*.test.ts", "test/**/*.test.ts"],
   "project": ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", "!dist/**"],
+  "vitest": { "entry": ["src/**/*.test.ts", "test/**/*.test.ts"] },
   "includeEntryExports": true
 }
