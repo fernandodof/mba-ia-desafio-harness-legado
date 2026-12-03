@@ -24,7 +24,7 @@ function rodar(pasta, bin, args, extra) {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   })
-  return { ok: r.status === 0, saida: `${r.stdout || ''}${r.stderr || ''}${r.error || ''}`, stdout: r.stdout }
+  return { ok: r.status === 0, status: r.status, saida: `${r.stdout || ''}${r.stderr || ''}${r.error || ''}`, stdout: r.stdout }
 }
 
 // todo arquivo de código de api/ ou web/, ignorando só as dependências e o build da raiz do pacote
@@ -179,6 +179,53 @@ function testes() {
   }
 }
 
+// o knip obedece a estes marcadores JSDoc e deixa de acusar o export: aqui eles são violação
+const MARCADOR = /(\/\/.*|\/\*(?:(?!\*\/)[^])*)@(public|beta|alias)\b/
+// o knip também não acusa dependência sem uso nestas seções, que o Balcão não usa
+const SECOES_CEGAS = ['peerDependencies', 'optionalDependencies']
+
+// as entradas de cada pacote estão em <pacote>/knip.json. --no-gitignore: um .gitignore não esconde arquivo
+function knip(pasta) {
+  const r = rodar(pasta, 'knip/bin/knip.js', [
+    ...['-c', 'knip.json', '--no-gitignore', '--no-progress', '--reporter', 'json'],
+    ...['--include', 'files,dependencies,exports,types,nsExports,nsTypes,enumMembers,namespaceMembers'],
+  ])
+  let achados = []
+  try {
+    achados = JSON.parse(r.stdout).issues.flatMap(({ file, ...tipos }) =>
+      Object.entries(tipos).flatMap(([tipo, itens]) =>
+        [itens].flat().map(({ name }) => {
+          console.log(`${pasta}/${file}: sem uso (${tipo}): ${name}`)
+          return /ependencies$/i.test(tipo) ? `${pasta}/${file} ${name}` : `${pasta}/${file}`
+        }),
+      ),
+    )
+  } catch {
+    // sem o JSON esperado: cai na checagem abaixo
+  }
+  // 0 = limpo, 1 = achou algo; o resto é ferramenta ou configuração quebrada
+  if (r.status !== 0 && !(r.status === 1 && achados.length > 0)) {
+    process.stdout.write(r.saida)
+    achados.push(`${pasta}/knip.json`)
+  }
+  return achados
+}
+
+function semUso() {
+  return ['api', 'web'].flatMap((pasta) => {
+    const marcados = codigo(pasta).filter((arquivo) => MARCADOR.test(readFileSync(path.join(ROOT, arquivo), 'utf8')))
+    for (const arquivo of marcados) console.log(`${arquivo}: @public, @beta ou @alias esconde export sem uso`)
+    const pacote = JSON.parse(readFileSync(path.join(ROOT, pasta, 'package.json'), 'utf8'))
+    const cegas = SECOES_CEGAS.flatMap((secao) =>
+      Object.keys(pacote[secao] ?? {}).map((nome) => {
+        console.log(`${pasta}/package.json: ${nome} em ${secao}, que não é verificada: use dependencies`)
+        return `${pasta}/package.json ${nome}`
+      }),
+    )
+    return [...knip(pasta), ...marcados, ...cegas]
+  })
+}
+
 // um gate novo é uma entrada aqui: [ID, função que devolve os arquivos em violação]
 const GATES = [
   ['G1', tipos],
@@ -189,6 +236,8 @@ const GATES = [
   ['G6', () => fronteiras(ROOT, codigo).servicosSemHttp()],
   ['G7', () => fronteiras(ROOT, codigo).pacoteOpenai()],
   ['G8', () => fronteiras(ROOT, codigo).frontSemApi()],
+  ['G9', () => fronteiras(ROOT, codigo).ciclos()],
+  ['G10', () => [...semUso(), ...fronteiras(ROOT, codigo).soltos()]],
 ]
 
 const violacoes = new Set()

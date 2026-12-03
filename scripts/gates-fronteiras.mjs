@@ -1,11 +1,12 @@
-// G4 a G8 do comando de gates, lidos na árvore sintática do TypeScript: comentário e texto não contam.
+// G4 a G9 (e os arquivos soltos do G10) do comando de gates, lidos na árvore sintática do TypeScript:
+// comentário e texto não contam.
 // shortcut: não segue caminho montado só em tempo de execução (import(nome), eval), arquivo fora de api/ e web/
 // que reexporte, @import ou url() de CSS e HTML, o process devolvido por um método dele (process.on(...).env)
 // nem createRequire obtido sem import nomeado; seguir o grafo de imports e os valores se isso aparecer.
 // shortcut: G4 e G6 seguem repasse por export (export ... from, ou importar e exportar o mesmo nome), mas não
 // valor ou tipo derivado (export const db = prisma, export type R = Request) nem o que uma função devolve;
 // seguir os tipos exportados se isso aparecer.
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
@@ -222,14 +223,15 @@ export function fronteiras(ROOT, codigo) {
     return alvos.flatMap((alvo) => (existsSync(alvo) ? [alvo, realpathSync.native(alvo)] : [alvo]))
   }
 
-  // os arquivos de api/ (fora das dependências) que o módulo carrega
+  // os arquivos do mesmo pacote (api/ ou web/, fora das dependências) que o módulo carrega
   function arquivosDe(arquivo, modulo) {
-    const opcoesJs = { ...opcoesDe('api'), allowJs: true }
+    const pasta = arquivo.split(path.sep)[0]
+    const opcoesJs = { ...opcoesDe(pasta), allowJs: true }
     const achado = ts.resolveModuleName(modulo, path.join(ROOT, arquivo), opcoesJs, ts.sys).resolvedModule
     return [achado?.resolvedFileName, ...destinos(arquivo, modulo)]
       .filter((alvo) => alvo && /\.[mc]?[jt]sx?$/i.test(alvo) && existsSync(alvo) && statSync(alvo).isFile())
-      .map((alvo) => path.relative(ROOT, alvo))
-      .filter((alvo) => /^api\//i.test(alvo) && !alvo.includes('node_modules'))
+      .map((alvo) => path.relative(ROOT, realpathSync.native(alvo))) // a caixa é a do disco
+      .filter((alvo) => alvo.startsWith(`${pasta}/`) && !alvo.includes('node_modules'))
   }
 
   // as citações do arquivo que repassam o módulo a quem o importa
@@ -318,10 +320,70 @@ export function fronteiras(ROOT, codigo) {
     })
   }
 
+  // G9: o caminho mais curto de um arquivo de volta a ele mesmo, por qualquer forma de import, inclusive só de
+  // tipo, import() e export from.
+  // shortcut: import.meta.glob não é expandido; expandir se alguém passar a carregar módulos por curinga.
+  function ciclos() {
+    const grafo = new Map()
+    const vizinhos = (arquivo) => {
+      if (!grafo.has(arquivo)) {
+        grafo.set(arquivo, imports(ler(arquivo)).flatMap(({ modulo }) => arquivosDe(arquivo, modulo)))
+      }
+      return grafo.get(arquivo)
+    }
+    const volta = (inicio) => {
+      const fila = [[inicio]]
+      const vistos = new Set()
+      for (const caminho of fila) {
+        for (const alvo of vizinhos(caminho.at(-1))) {
+          if (alvo === inicio) return [...caminho, alvo]
+          if (!vistos.has(alvo)) {
+            vistos.add(alvo)
+            fila.push([...caminho, alvo])
+          }
+        }
+      }
+    }
+    return [...codigo('api'), ...codigo('web')].filter((arquivo) => {
+      const ciclo = /^(api|web)\/src\//.test(arquivo) && volta(arquivo)
+      if (ciclo) console.log(`${arquivo}: import circular: ${ciclo.join(' -> ')}`)
+      return Boolean(ciclo)
+    })
+  }
+
+  // G10: o knip só olha código; aqui o resto de src/ (CSS, JSON, imagem) precisa de um import ou de ser citado
+  // pelo nome num CSS ou HTML. Arquivo oculto não conta.
+  function soltos() {
+    return ['api', 'web'].flatMap((pasta) => {
+      const todos = readdirSync(path.join(ROOT, pasta, 'src'), { recursive: true })
+        .map((nome) => path.join(pasta, 'src', nome))
+        .filter((arquivo) => statSync(path.join(ROOT, arquivo)).isFile() && !path.basename(arquivo).startsWith('.'))
+      const fontes = codigo(pasta)
+      const importados = new Set(
+        fontes.flatMap((arquivo) => imports(ler(arquivo)).flatMap(({ modulo }) => destinos(arquivo, modulo))),
+      )
+      const paginas = [...todos, path.join(pasta, 'index.html')]
+        .filter((arquivo) => /\.(css|html)$/i.test(arquivo) && existsSync(path.join(ROOT, arquivo)))
+        .map((arquivo) => readFileSync(path.join(ROOT, arquivo), 'utf8'))
+        .join('\n')
+      return todos.filter((arquivo) => {
+        const solto =
+          !fontes.includes(arquivo) &&
+          !importados.has(path.join(ROOT, arquivo)) &&
+          !paginas.includes(path.basename(arquivo))
+        if (solto) console.log(`${arquivo}: arquivo que ninguém importa`)
+        return solto
+      })
+    })
+  }
+
   const dentro = (arquivos, pasta) => arquivos.filter((arquivo) => arquivo.startsWith(pasta))
   const fora = (arquivos, pasta) => arquivos.filter((arquivo) => !arquivo.startsWith(pasta))
 
   return {
+    ciclos,
+    soltos,
+
     httpSemDados: () =>
       conferir(
         dentro(codigo('api'), 'api/src/http/'),
