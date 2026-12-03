@@ -16,10 +16,10 @@ for (const nome of ['AI_MODE', 'OPENAI_API_KEY', 'DATABASE_URL', 'NODE_ENV']) de
 const relativo = (pasta, arquivo) => path.relative(ROOT, path.resolve(ROOT, pasta, arquivo))
 
 // roda uma ferramenta instalada em <pasta>/node_modules, nunca baixa nada
-function rodar(pasta, bin, args) {
+function rodar(pasta, bin, args, extra) {
   const r = spawnSync(process.execPath, [path.join(ROOT, pasta, 'node_modules', bin), ...args], {
     cwd: path.join(ROOT, pasta),
-    env,
+    env: { ...env, ...extra },
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   })
@@ -143,20 +143,29 @@ function testes() {
   const temp = mkdtempSync(path.join(tmpdir(), 'balcao-gates-'))
   const relatorio = path.join(temp, 'vitest.json')
   try {
-    const r = rodar('api', 'vitest/vitest.mjs', [
-      ...['run', '--allowOnly=false', '--reporter=default'],
-      ...['--reporter=json', `--outputFile.json=${relatorio}`],
-    ])
+    const reporter = path.join(ROOT, 'scripts/gates-reporter.mjs')
+    const r = rodar(
+      'api',
+      'vitest/vitest.mjs',
+      ['run', '--allowOnly=false', '--reporter=default', `--reporter=${reporter}`],
+      { GATES_RELATORIO: relatorio },
+    )
     process.stdout.write(r.saida)
-    if (r.ok) return []
-    let arquivos = []
+    let resultado
     try {
-      const { testResults } = JSON.parse(readFileSync(relatorio, 'utf8'))
-      arquivos = testResults.filter((t) => t.status !== 'passed').map((t) => relativo('api', t.name))
+      resultado = JSON.parse(readFileSync(relatorio, 'utf8'))
     } catch {
-      // sem relatório: a ferramenta quebrou antes de testar
+      return ['api/vitest.config.mts'] // sem relatório: a ferramenta quebrou antes de testar
     }
-    return arquivos.length > 0 ? arquivos : ['api/vitest.config.mts']
+    const rodaram = new Set(resultado.rodaram.map((arquivo) => relativo('api', arquivo)))
+    const foraDaRodada = codigo('api').filter(
+      (arquivo) => arquivo.startsWith('api/src/') && arquivo.endsWith('.test.ts') && !rodaram.has(arquivo),
+    )
+    for (const arquivo of foraDaRodada) console.log(`${arquivo}: o vitest não rodou este arquivo`)
+    const arquivos = [...resultado.falharam.map((arquivo) => relativo('api', arquivo)), ...foraDaRodada]
+    for (const arquivo of arquivos) console.log(`${arquivo}: teste falhou, foi pulado ou não rodou`)
+    if (resultado.semOrigem || (!r.ok && arquivos.length === 0)) arquivos.push('api/vitest.config.mts')
+    return arquivos
   } finally {
     rmSync(temp, { recursive: true, force: true })
   }
