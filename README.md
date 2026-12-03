@@ -93,7 +93,6 @@ cd blackbox && npm install && npm test
 - **Porta 4000 ocupada**: tem outra API rodando. Descubra o processo com `lsof -i :4000` e mate com `kill -9 <pid>`.
 - **Porta 5173 ocupada**: o Vite não troca de porta sozinho. Mate o processo que está nela, do mesmo jeito.
 - **Porta 5432 ocupada**: provavelmente tem um Postgres instalado na máquina. Pare ele (`sudo service postgresql stop`) antes do passo 1.
-- **A seed falha com "Unique constraint failed"**: a seed já rodou nesse banco. Para começar do zero, rode `docker compose down -v` e volte ao passo 1.
 - **Chamado fica "Em triagem" para sempre**: o worker não está rodando. Veja o passo 5.
 - **Erro de CORS no navegador**: abra o front em `http://localhost:5173`, e não em `127.0.0.1`.
 - **Os anexos sumiram**: eles ficam em `/tmp/balcao/uploads`, que é apagado quando a máquina reinicia.
