@@ -91,6 +91,45 @@ const CASOS = [
     },
     linhas: ['G3 api/src/zz_gates/a.test.ts', 'G3 api/src/zz_gates/b.test.ts', 'G3 api/src/zz_gates/c.test.ts'],
   },
+  {
+    nome: 'process.env e import.meta.env fora de config, em qualquer forma',
+    arquivos: {
+      'api/src/zz_gates/a.ts': 'const { env } = process\nexport const a = env.X\n',
+      'api/src/zz_gates/b.ts': "import { env } from 'node:process'\nexport const b = env.X\n",
+      'api/src/zz_gates/c.test.ts': teste("it('x', () => expect(globalThis['process']['env']).toBeDefined())"),
+      'web/src/zz_gates/d.tsx': 'const meta = import.meta\nexport const d = meta.env.MODE\n',
+      'api/src/zz_gates/limpo.ts': "// process.env\nexport const l = ['process.env', process.pid, { process: 1 }.process]\n",
+    },
+    linhas: [
+      'G5 api/src/zz_gates/a.ts',
+      'G5 api/src/zz_gates/b.ts',
+      'G5 api/src/zz_gates/c.test.ts',
+      'G5 web/src/zz_gates/d.tsx',
+    ],
+    proibidas: ['G5 api/src/zz_gates/limpo.ts'],
+  },
+  {
+    nome: 'openai fora de integrations',
+    arquivos: {
+      'api/src/zz_gates/a.ts': "export * from 'openai'\n",
+      'api/src/zz_gates/b.ts': 'export const b = () => import(`openai/resources`)\n',
+      'web/src/zz_gates/c.ts': "export type C = typeof import('openai')\n",
+      'api/src/integrations/zz_gates.ts': "export * from 'openai'\n",
+    },
+    linhas: ['G7 api/src/zz_gates/a.ts', 'G7 api/src/zz_gates/b.ts', 'G7 web/src/zz_gates/c.ts'],
+    proibidas: ['G7 api/src/integrations/zz_gates.ts'],
+  },
+  {
+    nome: 'front importando de api/, mesmo só tipos',
+    arquivos: {
+      'web/src/zz_gates/a.ts': "export * from '../../../api/src/domain/ticket'\n",
+      'web/src/zz_gates/b.tsx': "export type B = import('../../../api/src/domain/ticket').Role\n",
+      'web/src/zz_gates/c.ts': '/// <reference path="../../../api/src/domain/ticket.ts" />\nexport const c = 1\n',
+      'web/src/zz_gates/limpo.ts': "// from '../../../api/x'\nexport { apiFetch } from '../../api/client'\n",
+    },
+    linhas: ['G8 web/src/zz_gates/a.ts', 'G8 web/src/zz_gates/b.tsx', 'G8 web/src/zz_gates/c.ts'],
+    proibidas: ['G8 web/src/zz_gates/limpo.ts'],
+  },
 ]
 
 const criados = []
