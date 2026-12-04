@@ -183,3 +183,21 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** o mesmo subagente (commit `be577e1`) tratou como migration todo arquivo de `api/prisma/migrations/`. `.migration.sql.swp`, `~` e `.orig` barravam os gates, eram registrados pelo comando e, apagados, viravam "migration não se apaga". Uma revisão percebeu.
 - **Mudança no harness:** a R2 e o comando só consideram `<pasta>/migration.sql` e `migration_lock.toml`, e o autoteste planta as sobras.
 - **Commit:** `8bfe4b14af7436a9e2d3205ea86c16bbd5672e12`
+
+## 2026-12-04: comandos para copiar com comentário na mesma linha
+
+- **O que aconteceu:** subagentes do Claude Code puseram `# comentário` depois de comandos no `AGENTS.md` (commit `82daf41`) e no `README.md` (commit `db2b7fe`). No zsh interativo do macOS, o `#` não abre comentário: o texto vai para o comando, e parênteses ou `;` nele dão erro ou rodam outra coisa. O `docker compose down -v` assim copiado não apagava nada. Uma revisão percebeu.
+- **Mudança no harness:** os blocos de comando dos dois arquivos não têm comentário (a explicação fica no texto), e os `cd` ficam em subshell para os blocos rodarem em sequência.
+- **Commit:** `b2f5d7f1b1311086e5ae4532df537983cf9bcddd`
+
+## 2026-12-04: documentação afirmava mais do que o código faz
+
+- **O que aconteceu:** subagentes do Claude Code (commits `4033f83` e `db2b7fe`) afirmaram, sem conferir, que cherry-pick e revert nunca passam pelo hook (o `--continue` depois de conflito passa), que quaisquer variáveis do terminal são ignoradas (nos comandos à mão elas vencem o `api/.env`, e os testes de integração apagam o banco de `DATABASE_URL_TEST`), que a falha em `127.0.0.1` era de CORS (no macOS o front nem abre lá), que o `CLAUDE.md` antigo tinha 115 linhas (tinha 114). Também omitiram o `dbf9664` da G5. Uma revisão percebeu.
+- **Mudança no harness:** o `AGENTS.md` e o `README.md` dizem o que foi conferido em cada ponto.
+- **Commit:** `6e33ab381fd5e89d9a578425a34e5d42bbf60749`
+
+## 2026-12-04: reescrita do AGENTS.md perdeu informação para agentes
+
+- **O que aconteceu:** o subagente do Claude Code que reescreveu o `AGENTS.md` como índice (commit `4033f83`) cortou que o hook roda numa pasta temporária sem `.git`, com `node_modules` por link (um gate novo que dependa do Git falharia lá), e que cada cópia tem o próprio worker. Uma revisão percebeu.
+- **Mudança no harness:** o `AGENTS.md` voltou a dizer os dois.
+- **Commit:** `6e33ab381fd5e89d9a578425a34e5d42bbf60749`
