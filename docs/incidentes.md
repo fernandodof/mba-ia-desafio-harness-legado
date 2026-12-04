@@ -201,3 +201,9 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** o subagente do Claude Code que reescreveu o `AGENTS.md` como índice (commit `4033f83`) cortou que o hook roda numa pasta temporária sem `.git`, com `node_modules` por link (um gate novo que dependa do Git falharia lá), e que cada cópia tem o próprio worker. Uma revisão percebeu.
 - **Mudança no harness:** o `AGENTS.md` voltou a dizer os dois.
 - **Commit:** `6e33ab381fd5e89d9a578425a34e5d42bbf60749`
+
+## 2026-12-04: entradas do registro atribuíam ao commit citado mudanças de outro
+
+- **O que aconteceu:** subagentes do Claude Code que registraram os incidentes das issues 08 e 09 não conferiram o conteúdo do hash: duas entradas do G10 citavam casos de autoteste e uma da R1 citava texto no README que o commit apontado não tem (estão em `a83c23d` e `db8ad03`). O ensaio do fluxo do avaliador percebeu.
+- **Mudança no harness:** o `AGENTS.md` manda conferir o hash com `git show --stat` e citar o commit de cada parte; as três entradas passaram a citá-lo.
+- **Commit:** `a3273fdde501e4ac950026538acfbc0106caf287`
