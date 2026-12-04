@@ -1,3 +1,5 @@
 # o hash da regra R2 é dos bytes: o fim de linha das migrations e da lista é sempre LF
 api/prisma/migrations/** text eol=lf
 api/prisma/migrations.sha256 text eol=lf
+# patch precisa chegar com LF para o git apply
+exemplos-de-violacao/*.patch text eol=lf

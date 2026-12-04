@@ -1,0 +1,10 @@
+diff --git a/api/prisma/migrations/20261003161357_init/migration.sql b/api/prisma/migrations/20261003161357_init/migration.sql
+index 490200c..fb487ea 100644
+--- a/api/prisma/migrations/20261003161357_init/migration.sql
++++ b/api/prisma/migrations/20261003161357_init/migration.sql
+@@ -15,3 +15,5 @@ CREATE TABLE "User" (
+ 
+ -- CreateIndex
+ CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
++
++-- violação da R2: editar uma migration que já existe
