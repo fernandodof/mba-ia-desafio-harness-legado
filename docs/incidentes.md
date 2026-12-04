@@ -145,7 +145,7 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 ## 2026-12-03: gate de dependência sem uso confiava no knip e deixava passar quase tudo que é peer ou `@types`
 
 - **O que aconteceu:** o agente do Claude Code que escreveu o G10 (commit `36ad163`) usou o `dependencies` do knip e testou só nomes que ele acusa. Para o knip, peer (mesmo opcional) de pacote usado e vários `@types` contam como uso: `ws`, `jsdom`, `sass`, `@types/jest` e outros declarados sem uso passavam. O autoteste não tinha caso de dependência. Uma revisão percebeu.
-- **Mudança no harness:** o G10 exige de cada dependência um import, um script que a chame ou uma exceção justificada em `SEM_IMPORT` de `scripts/gates.mjs`; o autoteste planta esses casos.
+- **Mudança no harness:** o G10 exige de cada dependência um import, um script que a chame ou uma exceção justificada em `SEM_IMPORT` de `scripts/gates.mjs`; o autoteste planta esses casos (commit `a83c23d`).
 - **Commit:** `496b0f2296bb94ea7fec641795b9fb1f09c41f7b`
 
 ## 2026-12-03: o G10 podia ser calado pela configuração do knip
@@ -157,7 +157,7 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 ## 2026-12-03: o G10 barrava arquivo em uso
 
 - **O que aconteceu:** o mesmo agente (commit `36ad163`) tratou como sem uso todo arquivo sem import: o snapshot de `toMatchSnapshot`, a fixture lida com `readFileSync`, um `README.md` em `src/` e o mock de `__mocks__` usado por `vi.mock` sem fábrica eram barrados. Uma revisão percebeu.
-- **Mudança no harness:** o G10 reconhece esses quatro usos, o `AGENTS.md` os descreve e o autoteste cobre os casos em uso e as sobras.
+- **Mudança no harness:** o G10 reconhece esses quatro usos, o `AGENTS.md` os descreve e o autoteste cobre os casos em uso e as sobras (commit `a83c23d`).
 - **Commit:** `36e08c87b16e149a67f71d1e07a310e87b5d2b84`
 
 ## 2026-12-03: o G10 lia `@beta` de URL como marcador
@@ -175,7 +175,7 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 ## 2026-12-04: a R1 barrava código correto dentro de try/catch
 
 - **O que aconteceu:** o mesmo subagente (commit `be577e1`) exigia prova de que toda promise era consumida. `await withTimeout(q(), 5000)`, `await (c ? a() : b())`, ternário dentro de `Promise.all` e lista de promises esperada depois eram barrados como "sem await". Uma revisão percebeu.
-- **Mudança no harness:** a R1 julga só a promise descartada ou devolvida, e o autoteste exige que o código esperado pelo `try` passe. A guardada e nunca esperada passou a ser limite descrito no README.
+- **Mudança no harness:** a R1 julga só a promise descartada ou devolvida, e o autoteste exige que o código esperado pelo `try` passe. A guardada e nunca esperada passou a ser limite descrito no README (commit `db8ad03`).
 - **Commit:** `25be17f9671dd0550ee0a72afb2585911da6d8b1`
 
 ## 2026-12-04: registrar-migration registrava sobra de editor
@@ -201,3 +201,18 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** o subagente do Claude Code que reescreveu o `AGENTS.md` como índice (commit `4033f83`) cortou que o hook roda numa pasta temporária sem `.git`, com `node_modules` por link (um gate novo que dependa do Git falharia lá), e que cada cópia tem o próprio worker. Uma revisão percebeu.
 - **Mudança no harness:** o `AGENTS.md` voltou a dizer os dois.
 - **Commit:** `6e33ab381fd5e89d9a578425a34e5d42bbf60749`
+
+## 2026-12-04: entradas do registro atribuíam ao commit citado mudanças de outro
+
+- **O que aconteceu:** subagentes do Claude Code que registraram os incidentes das issues 08 e 09 não conferiram o conteúdo do hash: duas entradas do G10 citavam casos de autoteste e uma da R1 citava texto no README que o commit apontado não tem (estão em `a83c23d` e `db8ad03`). O ensaio do fluxo do avaliador percebeu.
+- **Mudança no harness:** o `AGENTS.md` manda conferir o hash com `git show --stat` e citar o commit de cada parte; as três entradas passaram a citá-lo.
+- **Commit:** `a3273fdde501e4ac950026538acfbc0106caf287`
+
+## 2026-12-04: G8 deixava o CSS do front carregar arquivo de `api/`
+
+- **O que aconteceu:** o agente do Claude Code que escreveu a G8 (commit `7f53448`) só lia imports de TypeScript e JavaScript. O CSS só foi anotado como limite (`shortcut:`) no commit `135cca2`. Um CSS de `web/src/` com `@import` ou `url()` apontando para `api/`, importado pelo front, passava nos gates. O ensaio do fluxo do avaliador percebeu.
+- **Mudança no harness:** a G8 passou a ler os `@import` e `url()` dos CSS de `web/src/`, e o autoteste planta os dois e um CSS limpo.
+- **Commit:** `083f6f2552b4e55eec75b00e380de4a02056c41c`
+- **O que ainda passava:** a primeira correção (commit `083f6f2`) não via `@import url(...)`, `@import` colado ou separado por comentário, `image-set()`, `.pcss`, `.postcss`, CSS de `web/` fora de `src/` nem `@import 'balcao-api/...'`, e um `/*` dentro de texto escondia o código seguinte. Uma revisão percebeu, e viu que esta entrada atribuía ao `7f53448` o limite anotado no `135cca2`.
+- **Segunda mudança:** a G8 lê essas formas em todo o `web/`, e o autoteste as planta com o CSS legítimo. Escape de CSS, `from` de CSS Modules e `.less`, `.sass`, `.scss`, `.styl` e `.sss` seguem como limite (`shortcut:`).
+- **Commit:** `6b14af74c5f35495a61a8e0d41c13decf7b3ec66`

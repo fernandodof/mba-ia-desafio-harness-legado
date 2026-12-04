@@ -1,8 +1,10 @@
 // G4 a G9 (e os arquivos soltos do G10) do comando de gates, lidos na árvore sintática do TypeScript:
 // comentário e texto não contam.
 // shortcut: não segue caminho montado só em tempo de execução (import(nome), eval), arquivo fora de api/ e web/
-// que reexporte, @import ou url() de CSS e HTML, o process devolvido por um método dele (process.on(...).env)
+// que reexporte, @import ou url() escrito em HTML, o process devolvido por um método dele (process.on(...).env)
 // nem createRequire obtido sem import nomeado; seguir o grafo de imports e os valores se isso aparecer.
+// shortcut: no CSS, a G8 não decodifica escape (\75rl, ..\2f api), não lê "from" de CSS Modules (composes, @value)
+// nem .less, .sass, .scss, .styl e .sss; usar um parser de CSS se algum deles aparecer.
 // shortcut: G4 e G6 seguem repasse por export (export ... from, ou importar e exportar o mesmo nome), mas não
 // valor ou tipo derivado (export const db = prisma, export type R = Request) nem o que uma função devolve;
 // seguir os tipos exportados se isso aparecer.
@@ -508,18 +510,36 @@ export function fronteiras(ROOT, codigo) {
       // curinga logo abaixo da raiz (import.meta.glob('../../*/src/*')) pode alcançar api/
       const alcancaApi = (alvo) =>
         `${alvo}/`.toLowerCase().startsWith(api) || /^[^/]*[*{[]/.test(path.relative(ROOT, alvo))
-      return conferir(
-        codigo('web'),
-        (sf, arquivo) =>
-          imports(sf)
-            .filter(
-              ({ modulo }) =>
-                /^balcao-api(\/|$)/.test(modulo) ||
-                destinos(arquivo, modulo).some(alcancaApi),
-            )
-            .map(({ no }) => no),
-        'web/ não importa nada de api/, nem só tipos',
-      )
+      const proibido = (arquivo, modulo) => /^balcao-api(\/|$)/.test(modulo) || destinos(arquivo, modulo).some(alcancaApi)
+      const mensagem = 'web/ não importa nada de api/, nem só tipos'
+      // CSS também carrega arquivo: @import, url() e os textos de image-set(); neles, caminho sem "./" é relativo
+      // ao próprio CSS. Comentário vira espaço; texto, url() sem aspas e "\x" ficam: "/*" neles não é comentário
+      const comentario = /("(?:[^"\\\n]|\\[^])*"|'(?:[^'\\\n]|\\[^])*'|url\(\s*[^"'()\s]*\s*\)|\\[^])|\/\*[^]*?(?:\*\/|$)/gi
+      const citacao = /(?:url\(\s*|@import(?!\s*url\()\s*)(?:"([^"]*)"|'([^']*)'|([^"'()\s;]+))/gi
+      const conjunto = /image-set\((?:"[^"]*"|'[^']*'|[^"';{}])*/gi // até o fim da declaração
+      const citados = (texto) => [
+        ...[...texto.matchAll(citacao)].map((m) => m[1] ?? m[2] ?? m[3]),
+        ...(texto.match(conjunto) ?? []).flatMap((c) => [...c.matchAll(/"([^"]*)"|'([^']*)'/g)].map((m) => m[1] ?? m[2])),
+      ]
+      const css = codigo('web', /\.(css|pcss|postcss)$/i).filter((arquivo) => {
+        const texto = readFileSync(path.join(ROOT, arquivo), 'utf8').replace(comentario, (_, fica) => fica ?? ' ')
+        const achou = citados(texto)
+          .filter((caminho) => caminho && !/^([a-z][\w+.-]*:|#)/i.test(caminho))
+          .some((caminho) => proibido(arquivo, /^([./]|balcao-api(\/|$))/.test(caminho) ? caminho : `./${caminho}`))
+        if (achou) console.log(`${arquivo}: ${mensagem}`)
+        return achou
+      })
+      return [
+        ...conferir(
+          codigo('web'),
+          (sf, arquivo) =>
+            imports(sf)
+              .filter(({ modulo }) => proibido(arquivo, modulo))
+              .map(({ no }) => no),
+          mensagem,
+        ),
+        ...css,
+      ]
     },
   }
 }
