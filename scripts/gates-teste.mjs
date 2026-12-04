@@ -1,8 +1,9 @@
 // Autoteste do comando de gates: node scripts/gates-teste.mjs
 // Planta cada caso, roda os gates, exige a linha "ID arquivo" e apaga o que criou.
-// Só roda com o git status limpo e nunca mexe em arquivo que já existia.
+// Só roda com o git status limpo. De arquivo que já existia, só mexe nos JSON de "alterados", e devolve o
+// conteúdo original, também na interrupção (menos com kill -9: aí é git checkout nesses arquivos).
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,7 +14,15 @@ const teste = (corpo) => `import { expect, it } from 'vitest'\n${corpo}\n`
 const comAny = 'export const x: any = 1\n'
 const erroDeTipo = "export const n: number = 'muitos'\n"
 
-// cada caso: arquivos plantados, linhas exigidas e (opcionais) linhas proibidas e trechos exigidos na saída
+// põe cada nome na seção do package.json
+const declarar = (secao, nomes) => (json) => {
+  for (const nome of nomes) (json[secao] ??= {})[nome] = '*'
+}
+const SEM_USO_API = ['ws', 'undici', 'jsdom', 'vite', 'path', '@vitest/ui', '@opentelemetry/api', '@types/bun', '@types/ws']
+const SEM_USO_WEB = ['sass', 'yaml', 'tsx', 'esbuild', '@types/node', '@types/yaml']
+
+// cada caso: arquivos plantados ou JSON alterados, linhas exigidas e (opcionais) linhas proibidas e trechos
+// exigidos na saída
 const CASOS = [
   {
     nome: 'supressões de tipo em qualquer forma que o TypeScript aceita',
@@ -201,9 +210,123 @@ const CASOS = [
     linhas: ['a.ts', 'b.tsx', 'c.ts', 'd.ts', 'e.ts', 'f.js'].map((nome) => `G8 web/src/zz_gates/${nome}`),
     proibidas: ['G8 web/src/zz_gates/limpo.ts'],
   },
+  {
+    nome: 'ciclo só de tipo, por import(), por export from, em teste e do arquivo com ele mesmo',
+    arquivos: {
+      'api/src/zz_gates/sub/a.ts': "import type { B } from './b'\nexport type A = { b?: B }\n",
+      'api/src/zz_gates/sub/b.ts': "export type B = { a?: import('./a').A }\n",
+      'api/src/zz_gates/c.test.ts': teste("import { d } from './d'\nit('x', () => expect(d).toBeDefined())\nexport const c = 1"),
+      'api/src/zz_gates/d.ts': "export const d = () => import('./c.test')\n",
+      'web/src/zz_gates/index.ts': "export * from './e'\n",
+      'web/src/zz_gates/e.tsx': "import * as todos from '.'\nexport const e = () => <p>{Object.keys(todos)}</p>\n",
+      'web/src/zz_gates/f.ts': "import * as eu from './f'\nexport const f = () => eu\n",
+      // quem só chega a um ciclo não faz parte dele
+      'web/src/zz_gates/limpo.ts': "export { f } from './f'\n",
+    },
+    linhas: [
+      'G9 api/src/zz_gates/sub/a.ts',
+      'G9 api/src/zz_gates/sub/b.ts',
+      'G9 api/src/zz_gates/c.test.ts',
+      'G9 api/src/zz_gates/d.ts',
+      'G9 web/src/zz_gates/index.ts',
+      'G9 web/src/zz_gates/e.tsx',
+      'G9 web/src/zz_gates/f.ts',
+    ],
+    proibidas: ['G9 web/src/zz_gates/limpo.ts'],
+  },
+  {
+    nome: 'arquivo e export sem uso, com os nomes e marcadores que costumam escapar',
+    arquivos: {
+      // index.ts é entrada por padrão no knip; .gitignore e CSS não escondem nada
+      'api/src/zz_gates/sub/index.ts': 'export const a = 1\n',
+      // sem a entrada própria do vitest em knip.json, o plugin dele trata __mocks__ como entrada
+      'api/src/zz_gates/__mocks__/m.ts': 'export const m = 1\n',
+      'api/src/zz_gates/.gitignore': '*\n',
+      'web/src/zz_gates/b.tsx': 'export default function B() { return null }\n',
+      'web/src/zz_gates/c.css': 'p { margin: 0 }\n',
+      'api/src/zz_gates/d.ts': 'export const usado = 1\nexport type Sobra = number\n',
+      'api/src/zz_gates/e.ts': '/** @public */\nexport const e = 1\nexport enum E { A, B }\n',
+      // export usado só por teste conta como usado
+      'api/src/zz_gates/limpo.ts': 'export const limpo = 1\n',
+      'api/src/zz_gates/f.test.ts': teste(
+        "import { usado } from './d'\nimport { e, E } from './e'\nimport { limpo } from './limpo'\n" +
+          "it('x', () => expect([usado, e, E.A, limpo]).toBeDefined())\nexport const f = 1",
+      ),
+    },
+    linhas: [
+      'G10 api/src/zz_gates/sub/index.ts',
+      'G10 api/src/zz_gates/__mocks__/m.ts',
+      'G10 web/src/zz_gates/b.tsx',
+      'G10 web/src/zz_gates/c.css',
+      'G10 api/src/zz_gates/d.ts',
+      'G10 api/src/zz_gates/e.ts',
+      'G10 api/src/zz_gates/f.test.ts',
+    ],
+    proibidas: ['G10 api/src/zz_gates/limpo.ts', 'G10 api/knip.json', 'G10 web/knip.json'],
+    trechos: ['sem uso (types): Sobra', 'sem uso (enumMembers): B', '@public, @beta ou @alias'],
+  },
+  {
+    nome: 'dependência sem uso que o knip contaria como usada (peer de outra, @types), em qualquer seção',
+    alterados: {
+      'api/package.json': [declarar('dependencies', SEM_USO_API), declarar('peerDependencies', ['zz-peer'])],
+      'web/package.json': [declarar('devDependencies', SEM_USO_WEB), declarar('optionalDependencies', ['zz-opcional'])],
+    },
+    linhas: [
+      ...[...SEM_USO_API, 'zz-peer'].map((nome) => `G10 api/package.json ${nome}`),
+      ...[...SEM_USO_WEB, 'zz-opcional'].map((nome) => `G10 web/package.json ${nome}`),
+    ],
+    // usadas só por script ou pela exceção
+    proibidas: ['G10 api/package.json tsx', 'G10 api/package.json @types/cors', 'G10 web/package.json vite'],
+  },
+  {
+    nome: 'configuração que calaria o knip',
+    alterados: {
+      'api/package.json': [(json) => (json.knip = { ignore: ['**'] })],
+      'web/knip.json': [(json) => (json.ignoreDependencies = ['.*'])],
+      'api/knip.json': [(json) => json.project.push('!src/**')],
+    },
+    linhas: ['G10 api/package.json knip', 'G10 web/knip.json', 'G10 api/knip.json'],
+  },
+  {
+    nome: 'o que não é código vale quando alguém usa; sobra continua sendo violação',
+    arquivos: {
+      'api/src/zz_gates/a.ts': 'export const a = () => 1\n',
+      'api/src/zz_gates/__mocks__/a.ts': 'export const a = () => 2\n',
+      // sem vi.mock sem fábrica para ./c, o mock não é usado
+      'api/src/zz_gates/c.ts': 'export const c = 1\n',
+      'api/src/zz_gates/__mocks__/c.ts': 'export const c = 2\n',
+      'api/src/zz_gates/b.test.ts': teste(
+        "import { vi } from 'vitest'\nimport { readFileSync } from 'node:fs'\nimport { a } from './a'\nimport { c } from './c'\n" +
+          "vi.mock('./a')\nvi.mock('./c', () => ({ c: 3 }))\n" +
+          "it('x', () => { expect([a(), c, readFileSync(new URL('.', import.meta.url).pathname + 'fixtures/d.json', 'utf8')]).toMatchSnapshot() })",
+      ),
+      'api/src/zz_gates/__snapshots__/b.test.ts.snap': '// Vitest Snapshot v1\n',
+      'api/src/zz_gates/__snapshots__/sumiu.test.ts.snap': '// Vitest Snapshot v1\n',
+      'api/src/zz_gates/fixtures/d.json': '{}\n',
+      'api/src/zz_gates/fixtures/morto.json': '{}\n',
+      'api/src/zz_gates/README.md': 'x\n',
+      // marcador colado em URL não é marcador
+      'api/src/zz_gates/u.test.ts': teste("// https://unpkg.com/react@beta\nit('x', () => {})"),
+      'web/src/zz_gates/m.ts': '/**@beta*/\nexport const m = 1\n',
+    },
+    linhas: [
+      'G10 api/src/zz_gates/__mocks__/c.ts',
+      'G10 api/src/zz_gates/__snapshots__/sumiu.test.ts.snap',
+      'G10 api/src/zz_gates/fixtures/morto.json',
+      'G10 web/src/zz_gates/m.ts',
+    ],
+    proibidas: [
+      'G10 api/src/zz_gates/__mocks__/a.ts',
+      'G10 api/src/zz_gates/__snapshots__/b.test.ts.snap',
+      'G10 api/src/zz_gates/fixtures/d.json',
+      'G10 api/src/zz_gates/README.md',
+      'G10 api/src/zz_gates/u.test.ts',
+    ],
+  },
 ]
 
 const criados = []
+const originais = new Map()
 const pastas = []
 let filho
 
@@ -222,7 +345,20 @@ function plantar(arquivos) {
   }
 }
 
+function alterar(alterados) {
+  for (const [relativo, mudancas] of Object.entries(alterados)) {
+    const arquivo = path.join(ROOT, relativo)
+    const original = readFileSync(arquivo, 'utf8')
+    const json = JSON.parse(original)
+    for (const mudar of mudancas) mudar(json)
+    originais.set(arquivo, original)
+    writeFileSync(arquivo, `${JSON.stringify(json, null, 2)}\n`)
+  }
+}
+
 function limpar() {
+  for (const [arquivo, original] of originais) writeFileSync(arquivo, original)
+  originais.clear()
   for (const arquivo of criados.splice(0)) rmSync(arquivo, { force: true })
   for (const pasta of pastas.splice(0).reverse()) {
     try {
@@ -268,10 +404,11 @@ if (base.codigo !== 0) {
 }
 
 let falhas = 0
-for (const { nome, arquivos, linhas, proibidas = [], trechos = [] } of CASOS) {
+for (const { nome, arquivos = {}, alterados = {}, linhas, proibidas = [], trechos = [] } of CASOS) {
   let r
   try {
     plantar(arquivos)
+    alterar(alterados)
     r = await gates()
   } finally {
     limpar()
@@ -290,7 +427,10 @@ for (const { nome, arquivos, linhas, proibidas = [], trechos = [] } of CASOS) {
 // o pre-commit julga o índice, não a pasta de trabalho; um índice temporário deixa o do repositório intacto
 const temp = mkdtempSync(path.join(tmpdir(), 'balcao-gates-teste-'))
 const git = { cwd: ROOT, env: { ...process.env, GIT_INDEX_FILE: path.join(temp, 'index') }, encoding: 'utf8' }
-const NOVO = 'api/src/zz_gates_hook.ts'
+// um teste é entrada para o knip: arquivo novo que não vira arquivo sem uso (G10)
+const NOVO = 'api/src/zz_gates_hook.test.ts'
+const semErro = teste("it('x', () => { expect(1).toBe(1) })")
+const comErro = teste("it('x', () => { const n: number = 'muitos'; expect(n).toBeDefined() })")
 const noIndiceENaPasta = (noIndice, naPasta) => () => {
   plantar({ [NOVO]: noIndice })
   execFileSync('git', ['add', NOVO], git)
@@ -298,12 +438,12 @@ const noIndiceENaPasta = (noIndice, naPasta) => () => {
 }
 try {
   for (const [nome, preparar, esperado, mensagem = ''] of [
-    ['pre-commit barra erro que está no índice e já foi corrigido na pasta', noIndiceENaPasta(erroDeTipo, 'export const n = 1\n'), 1],
-    ['pre-commit ignora erro que está só na pasta', noIndiceENaPasta('export const n = 1\n', erroDeTipo), 0],
+    ['pre-commit barra erro que está no índice e já foi corrigido na pasta', noIndiceENaPasta(comErro, semErro), 1, 'os gates falharam'],
+    ['pre-commit ignora erro que está só na pasta', noIndiceENaPasta(semErro, comErro), 0],
     [
       'pre-commit ignora arquivo marcado com git add -N, mesmo apagado depois',
       () => {
-        const marcados = ['api/src/zz_gates_hook.test.ts', 'api/src/zz_gates_apagado.test.ts']
+        const marcados = [NOVO, 'api/src/zz_gates_apagado.test.ts']
         plantar(Object.fromEntries(marcados.map((arquivo) => [arquivo, teste("it('x', () => {})")])))
         execFileSync('git', ['add', '-N', ...marcados], git)
         rmSync(path.join(ROOT, marcados[1]))

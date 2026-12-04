@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pre-commit do Balcão: roda scripts/gates.mjs e bloqueia o commit se algum gate falhar:
-#   G1 tipos (tsc, api e web), G2 lint (oxlint, api e web), G3 testes unitários e os gates que forem acrescentados.
+#   G1 tipos (tsc, api e web), G2 lint (oxlint, api e web), G3 testes unitários e os demais gates de scripts/gates.mjs.
 # Quem ativa é "bash scripts/balcao.sh subir" (git config core.hooksPath .githooks).
 # Verifica o que vai ser commitado (o índice), não a pasta de trabalho: extrai o índice numa pasta temporária
 # e roda os gates lá, sem .git, com o node_modules desta cópia por link.

@@ -1,6 +1,6 @@
 import { API_URL } from '../config/api'
 
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,

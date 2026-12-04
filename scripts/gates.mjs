@@ -24,7 +24,7 @@ function rodar(pasta, bin, args, extra) {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   })
-  return { ok: r.status === 0, saida: `${r.stdout || ''}${r.stderr || ''}${r.error || ''}`, stdout: r.stdout }
+  return { ok: r.status === 0, status: r.status, saida: `${r.stdout || ''}${r.stderr || ''}${r.error || ''}`, stdout: r.stdout }
 }
 
 // todo arquivo de código de api/ ou web/, ignorando só as dependências e o build da raiz do pacote
@@ -179,6 +179,151 @@ function testes() {
   }
 }
 
+// o knip obedece a estes marcadores JSDoc e deixa de acusar o export: aqui eles são violação
+// shortcut: marcador colado numa palavra ou barra (react@beta, x.com/@beta) é lido como parte de URL ou pacote,
+// mas o knip também o obedece; achar os marcadores como o knip e julgar pelo export se alguém se esconder assim.
+const MARCADOR = /(\/\/.*|\/\*(?:(?!\*\/)[^])*)((?<![\w/])|(?<=\/\/|\/\*))@(public|beta|alias)\b/
+// dependência nestas seções, que o Balcão não usa, é violação: use dependencies ou devDependencies
+const SECOES_CEGAS = ['peerDependencies', 'optionalDependencies']
+// dependências usadas sem import nem script. O valor é o pacote cujo import justifica a entrada (null: sempre)
+const SEM_IMPORT = {
+  api: {
+    '@types/cors': 'cors', // tipos do cors
+    '@types/express': 'express', // tipos do express
+    '@types/jsonwebtoken': 'jsonwebtoken', // tipos do jsonwebtoken
+    '@types/multer': 'multer', // tipos do multer
+    '@types/node': null, // tipos do Node (process, Buffer, node:*)
+    knip: null, // G10: chamado por este arquivo
+    prisma: '@prisma/client', // CLI de migrate e generate, chamada por scripts/balcao.sh
+    typescript: null, // G1: o tsc é chamado por este arquivo
+  },
+  web: {
+    '@types/react': 'react', // tipos do react
+    '@types/react-dom': 'react-dom', // tipos do react-dom
+    knip: null, // G10: chamado por este arquivo
+    typescript: null, // G1: o tsc é chamado por este arquivo
+  },
+}
+
+// o comando de cada trecho dos scripts ("tsx watch x" chama tsx; watch é só argumento)
+// shortcut: compara o nome do pacote com o comando; CLI de nome diferente do pacote vai em SEM_IMPORT
+const comandos = (scripts) =>
+  Object.values(scripts ?? {}).flatMap((script) =>
+    script.split(/[;&|]+/).map((trecho) => trecho.trim().split(/\s+/).find((p) => p !== 'npx' && !p.includes('='))),
+  )
+
+// G10, dependências: cada uma precisa de um import, de um script que a chame ou de uma entrada em SEM_IMPORT.
+// O knip não serve aqui: para ele, peer (mesmo opcional) de pacote usado e vários @types contam como uso
+function dependenciasSemUso(pasta, pacote) {
+  const importados = fronteiras(ROOT, codigo).pacotesCitados(pasta)
+  const chamados = new Set(comandos(pacote.scripts))
+  const dispensada = (nome) => {
+    if (!Object.hasOwn(SEM_IMPORT[pasta], nome)) return false
+    const justificativa = SEM_IMPORT[pasta][nome]
+    return justificativa === null || importados.has(justificativa)
+  }
+  return Object.keys({ ...pacote.dependencies, ...pacote.devDependencies })
+    .filter((nome) => !importados.has(nome) && !chamados.has(nome) && !dispensada(nome))
+    .map((nome) => {
+      console.log(`${pasta}/package.json: ${nome} sem import nem script (exceção: SEM_IMPORT em scripts/gates.mjs)`)
+      return `${pasta}/package.json ${nome}`
+    })
+}
+
+// o knip.json só pode ter as chaves em uso (ignore, ignoreDependencies etc. calariam o G10), e a chave "knip"
+// do package.json, que o knip mistura a ele, não pode existir
+const CHAVES_KNIP = { api: ['entry', 'project', 'vitest', 'includeEntryExports'], web: ['entry', 'project', 'includeEntryExports'] }
+const PROJETO = ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}', '!dist/**']
+
+function configuracaoKnip(pasta, pacote) {
+  const violacoes = []
+  if (Object.hasOwn(pacote, 'knip')) {
+    console.log(`${pasta}/package.json: a chave "knip" não é permitida: configure em knip.json`)
+    violacoes.push(`${pasta}/package.json knip`)
+  }
+  let valido = false
+  try {
+    const config = JSON.parse(readFileSync(path.join(ROOT, pasta, 'knip.json'), 'utf8'))
+    valido =
+      Object.keys(config).every((chave) => CHAVES_KNIP[pasta].includes(chave)) &&
+      Object.keys(config.vitest ?? {}).every((chave) => chave === 'entry') &&
+      JSON.stringify(config.project) === JSON.stringify(PROJETO) &&
+      config.includeEntryExports === true
+  } catch {
+    // ausente ou ilegível: violação
+  }
+  if (!valido) {
+    console.log(
+      `${pasta}/knip.json: só valem as chaves ${CHAVES_KNIP[pasta].join(', ')}, com "project" ` +
+        `${JSON.stringify(PROJETO)} e "includeEntryExports": true`,
+    )
+    violacoes.push(`${pasta}/knip.json`)
+  }
+  return violacoes
+}
+
+// as entradas de cada pacote estão em <pacote>/knip.json. --no-gitignore: um .gitignore não esconde arquivo
+// shortcut: o knip não acusa .d.ts global sem uso (declare const X, sem import nem export): o tsc o lê sozinho;
+// conferir se os nomes declarados são citados se um desses aparecer.
+// shortcut: o knip não acusa "export * as nome from" sem uso em arquivo que é usado por outro export (arquivo
+// novo sem uso e o que o módulo reexportado deixa sobrando ele acusa); conferir isso aqui se aparecer.
+function knip(pasta) {
+  const r = rodar(pasta, 'knip/bin/knip.js', [
+    ...['-c', 'knip.json', '--no-gitignore', '--no-progress', '--reporter', 'json'],
+    ...['--include', 'files,exports,types,nsExports,nsTypes,enumMembers,namespaceMembers'],
+  ])
+  let achados = []
+  try {
+    achados = JSON.parse(r.stdout).issues.flatMap(({ file, ...tipos }) =>
+      Object.entries(tipos).flatMap(([tipo, itens]) =>
+        [itens].flat().map(({ name }) => {
+          console.log(`${pasta}/${file}: sem uso (${tipo}): ${name}`)
+          return `${pasta}/${file}`
+        }),
+      ),
+    )
+  } catch {
+    // sem o JSON esperado: cai na checagem abaixo
+  }
+  // 0 = limpo, 1 = achou algo; o resto é ferramenta ou configuração quebrada
+  if (r.status !== 0 && !(r.status === 1 && achados.length > 0)) {
+    process.stdout.write(r.saida)
+    achados.push(`${pasta}/knip.json`)
+  }
+  return achados
+}
+
+// tira do resultado do knip o "arquivo sem uso" dos mocks que um vi.mock sem fábrica usa
+const semMocks = (violacoes) => {
+  const usados = fronteiras(ROOT, codigo).mocksUsados()
+  return violacoes.filter((arquivo) => {
+    if (!usados.has(arquivo)) return true
+    console.log(`${arquivo}: usado por vi.mock, não conta`)
+    return false
+  })
+}
+
+function semUso() {
+  return ['api', 'web'].flatMap((pasta) => {
+    const marcados = codigo(pasta).filter((arquivo) => MARCADOR.test(readFileSync(path.join(ROOT, arquivo), 'utf8')))
+    for (const arquivo of marcados) console.log(`${arquivo}: @public, @beta ou @alias esconde export sem uso`)
+    const pacote = JSON.parse(readFileSync(path.join(ROOT, pasta, 'package.json'), 'utf8'))
+    const cegas = SECOES_CEGAS.flatMap((secao) =>
+      Object.keys(pacote[secao] ?? {}).map((nome) => {
+        console.log(`${pasta}/package.json: ${nome} em ${secao}, que não é verificada: use dependencies`)
+        return `${pasta}/package.json ${nome}`
+      }),
+    )
+    return [
+      ...semMocks(knip(pasta)),
+      ...marcados,
+      ...cegas,
+      ...dependenciasSemUso(pasta, pacote),
+      ...configuracaoKnip(pasta, pacote),
+    ]
+  })
+}
+
 // um gate novo é uma entrada aqui: [ID, função que devolve os arquivos em violação]
 const GATES = [
   ['G1', tipos],
@@ -189,6 +334,8 @@ const GATES = [
   ['G6', () => fronteiras(ROOT, codigo).servicosSemHttp()],
   ['G7', () => fronteiras(ROOT, codigo).pacoteOpenai()],
   ['G8', () => fronteiras(ROOT, codigo).frontSemApi()],
+  ['G9', () => fronteiras(ROOT, codigo).ciclos()],
+  ['G10', () => [...semUso(), ...fronteiras(ROOT, codigo).soltos()]],
 ]
 
 const violacoes = new Set()

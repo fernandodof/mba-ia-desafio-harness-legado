@@ -141,3 +141,27 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** o agente do Claude Code que acrescentou a G4 e a G6 (commit `db8cf93`) só reconhecia `export default prisma` com o identificador nu e não olhava o JSDoc na busca pelos tipos globais `Express.*`. `export default (prisma)` ou `prisma as unknown` num arquivo de `utils/` deixava uma rota chegar ao banco, e um serviço `.js` tipado com `Express.Request` passava. Uma revisão percebeu.
 - **Mudança no harness:** a G4 e a G6 desembrulham o valor do `export default` e do `export =`, a G6 lê o JSDoc dos `.js`, e o autoteste planta esses casos.
 - **Commit:** `787163263911a2e77e1c6120d268779b0e77c637`
+
+## 2026-12-03: gate de dependência sem uso confiava no knip e deixava passar quase tudo que é peer ou `@types`
+
+- **O que aconteceu:** o agente do Claude Code que escreveu o G10 (commit `36ad163`) usou o `dependencies` do knip e testou só nomes que ele acusa. Para o knip, peer (mesmo opcional) de pacote usado e vários `@types` contam como uso: `ws`, `jsdom`, `sass`, `@types/jest` e outros declarados sem uso passavam. O autoteste não tinha caso de dependência. Uma revisão percebeu.
+- **Mudança no harness:** o G10 exige de cada dependência um import, um script que a chame ou uma exceção justificada em `SEM_IMPORT` de `scripts/gates.mjs`; o autoteste planta esses casos.
+- **Commit:** `496b0f2296bb94ea7fec641795b9fb1f09c41f7b`
+
+## 2026-12-03: o G10 podia ser calado pela configuração do knip
+
+- **O que aconteceu:** o mesmo agente (commit `36ad163`) não conferiu a configuração que o knip lê. Uma chave `knip` no `package.json` ou uma chave `ignore` nova no `knip.json` calava o gate. Uma revisão percebeu.
+- **Mudança no harness:** a chave `knip` no `package.json` e qualquer chave fora do conjunto em uso no `knip.json` são violações do G10.
+- **Commit:** `84f87348933fb4f261e5f6743d36ee6ef76f5866`
+
+## 2026-12-03: o G10 barrava arquivo em uso
+
+- **O que aconteceu:** o mesmo agente (commit `36ad163`) tratou como sem uso todo arquivo sem import: o snapshot de `toMatchSnapshot`, a fixture lida com `readFileSync`, um `README.md` em `src/` e o mock de `__mocks__` usado por `vi.mock` sem fábrica eram barrados. Uma revisão percebeu.
+- **Mudança no harness:** o G10 reconhece esses quatro usos, o `AGENTS.md` os descreve e o autoteste cobre os casos em uso e as sobras.
+- **Commit:** `36e08c87b16e149a67f71d1e07a310e87b5d2b84`
+
+## 2026-12-03: o G10 lia `@beta` de URL como marcador
+
+- **O que aconteceu:** o mesmo agente (commit `36ad163`) procurava `@public`, `@beta` e `@alias` colados em qualquer texto: `https://unpkg.com/react@beta` num comentário ou texto era violação. Uma revisão percebeu.
+- **Mudança no harness:** o marcador colado em palavra ou barra não conta; o limite está num `shortcut:` em `scripts/gates.mjs`.
+- **Commit:** `b6a29b8d813424ef62aa9523a766e0e8acac88b9`

@@ -1,0 +1,5 @@
+{
+  "entry": ["src/main.tsx"],
+  "project": ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", "!dist/**"],
+  "includeEntryExports": true
+}
