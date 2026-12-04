@@ -214,9 +214,30 @@ const CASOS = [
       ].join('\n'),
       'web/src/zz_gates/g.css': "@import '../../../api/x.css';\n",
       'web/src/zz_gates/h.css': 'p { background: url(../../../api/x.png) }\n',
-      'web/src/zz_gates/limpo.css': "/* url(../../../api/x) */\n@import '../styles.css';\np { background: url('data:,x') }\n",
+      'web/src/zz_gates/i.css': "@import url('../../../api/x.css');\n",
+      'web/src/zz_gates/j.css': '@import url(../../../api/x.css);\n',
+      'web/src/zz_gates/k.css': '@import"../../../api/x.css";\n',
+      'web/src/zz_gates/l.css': "@import/**/'../../../api/x.css';\n",
+      'web/src/zz_gates/m.css': "a::after { content: '/*' }\n@import '../../../api/x.css';\n/* fim */\n",
+      'web/src/zz_gates/n.css': 'p { background: image-set(url(/x.png) 1x, "../../../api/x.png" 2x) }\n',
+      'web/src/zz_gates/o.pcss': "@import '../../../api/x.css';\n",
+      'web/src/zz_gates/p.postcss': "@import '../../../api/x.css';\n",
+      'web/src/zz_gates/q.css': "@import 'balcao-api/x.css';\n",
+      'web/zz_gates.css': "@import '../api/x.css';\n",
+      'web/src/zz_gates/limpo.css': [
+        "/* @import '../../../api/x.css'; url(../../../api/x) */",
+        "@import '../styles.css';",
+        "@import url('http://x.test/api/x.css');",
+        "p { background: url('data:,x'), url(/api/x.png), url(https://x.test/api/*) }",
+        'p { fill: url(#a); background: image-set("/api/x.png" 1x type("image/png")) }',
+      ].join('\n'),
     },
-    linhas: ['a.ts', 'b.tsx', 'c.ts', 'd.ts', 'e.ts', 'f.js', 'g.css', 'h.css'].map((nome) => `G8 web/src/zz_gates/${nome}`),
+    linhas: [
+      ...['a.ts', 'b.tsx', 'c.ts', 'd.ts', 'e.ts', 'f.js', 'g.css', 'h.css', 'i.css', 'j.css', 'k.css', 'l.css'],
+      ...['m.css', 'n.css', 'o.pcss', 'p.postcss', 'q.css'],
+    ]
+      .map((nome) => `G8 web/src/zz_gates/${nome}`)
+      .concat('G8 web/zz_gates.css'),
     proibidas: ['G8 web/src/zz_gates/limpo.ts', 'G8 web/src/zz_gates/limpo.css'],
   },
   {

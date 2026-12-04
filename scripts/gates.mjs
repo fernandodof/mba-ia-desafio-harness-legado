@@ -28,13 +28,14 @@ function rodar(pasta, bin, args, extra) {
   return { ok: r.status === 0, status: r.status, saida: `${r.stdout || ''}${r.stderr || ''}${r.error || ''}`, stdout: r.stdout }
 }
 
-// todo arquivo de código de api/ ou web/, ignorando só as dependências e o build da raiz do pacote
-function codigo(pasta, dir = pasta) {
+// todo arquivo de código (ou com outro nome pedido) de api/ ou web/, ignorando só as dependências e o build da
+// raiz do pacote
+function codigo(pasta, nomes = /\.[mc]?[jt]sx?$/i, dir = pasta) {
   return readdirSync(path.join(ROOT, dir)).flatMap((nome) => {
     const arquivo = path.join(dir, nome)
     if (dir === pasta && (nome === 'node_modules' || nome === 'dist')) return []
-    if (statSync(path.join(ROOT, arquivo)).isDirectory()) return codigo(pasta, arquivo)
-    return /\.[mc]?[jt]sx?$/i.test(nome) ? [arquivo] : []
+    if (statSync(path.join(ROOT, arquivo)).isDirectory()) return codigo(pasta, nomes, arquivo)
+    return nomes.test(nome) ? [arquivo] : []
   })
 }
 
