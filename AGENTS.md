@@ -49,8 +49,8 @@ São o alvo para código novo. Os gates verificam todas as marcadas e o `any` ex
 ## Convenções
 - O comportamento da API não muda: rotas, corpos, status, códigos e mensagens. Erro: `{"error": "...", "message": "..."}`.
 - Não renomeie nem mova: `api/src/config/`, `api/src/domain/`, `api/src/http/`, `api/src/services/`, `api/src/repositories/`, `api/src/integrations/`, `api/src/main.ts`, `api/src/jobs/triage-worker.ts`, `web/src/`, `web/src/main.tsx` e o padrão `api/src/**/*.test.ts`.
-- R1: handler do Express usa `asyncHandler` (ou, async, é só `try/catch` sem promise solta): no Express 4 a rejeição derruba a API.
-- R2: migration existente não se edita nem se apaga. Nova: `node scripts/gates-proprias.mjs registrar-migration` e commit junto com `api/prisma/migrations.sha256`.
+- R1: handler do Express usa `asyncHandler`; sem ele, nenhuma promise solta e, se async, o corpo é só `try/catch` (no Express 4 a rejeição derruba a API).
+- R2: migration existente não se edita nem se apaga. Nova: crie, ajuste o SQL, `node scripts/gates-proprias.mjs registrar-migration` e commit junto com `api/prisma/migrations.sha256`.
 - Instale com `npm ci`. Não faça squash, rebase nem amend em commit já feito.
 - Errou de verdade? Faça o commit da correção no harness e registre em `docs/incidentes.md`.
 

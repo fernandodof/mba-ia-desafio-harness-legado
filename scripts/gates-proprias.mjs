@@ -1,11 +1,13 @@
 // Regras próprias do comando de gates (motivação no README, seção Gates):
 //   R1 handler async do Express protegido; R2 migration imutável.
 // Migration nova: node scripts/gates-proprias.mjs registrar-migration
-// shortcut (R1): não segue handler que chega por parâmetro ou é atribuído depois (let h; h = ..., lista com
-// push), router.get renomeado, nem função aninhada num handler (setTimeout(async () => ...)); dentro do
-// try/catch, o que o catch chama de forma síncrona (res.json) não é julgado. Ampliar se um desses aparecer.
-// shortcut (R2): quem edita a migration e também a lista passa; a lista só torna a mudança visível na revisão.
-// Comparar com o histórico do Git se isso acontecer.
+// shortcut (R1): promise solta passa se está em função comum chamada pelo handler, em função aninhada
+// (setTimeout(async () => ...)), no h do .catch ou dentro de asyncHandler (que só trata a promise devolvida); passa
+// também a guardada ou passada adiante e nunca esperada (const p = q()). Não segue handler nem h que chega por
+// parâmetro ou é atribuído depois (let h; h = ..., lista com push), objeto de handlers com tipo anotado nem
+// router.get renomeado; o que o catch chama de forma síncrona (res.json) não é julgado. Ampliar se um aparecer.
+// shortcut (R2): passa quem edita a migration e a lista, esvazia a lista e registra de novo ou apaga a migration
+// com a linha dela; a revisão recusa linha removida ou alterada. Comparar com o Git se isso acontecer.
 import { createHash } from 'node:crypto'
 import { appendFileSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
