@@ -145,7 +145,7 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 ## 2026-12-03: gate de dependência sem uso confiava no knip e deixava passar quase tudo que é peer ou `@types`
 
 - **O que aconteceu:** o agente do Claude Code que escreveu o G10 (commit `36ad163`) usou o `dependencies` do knip e testou só nomes que ele acusa. Para o knip, peer (mesmo opcional) de pacote usado e vários `@types` contam como uso: `ws`, `jsdom`, `sass`, `@types/jest` e outros declarados sem uso passavam. O autoteste não tinha caso de dependência. Uma revisão percebeu.
-- **Mudança no harness:** o G10 exige de cada dependência um import, um script que a chame ou uma exceção justificada em `SEM_IMPORT` de `scripts/gates.mjs`; o autoteste planta esses casos.
+- **Mudança no harness:** o G10 exige de cada dependência um import, um script que a chame ou uma exceção justificada em `SEM_IMPORT` de `scripts/gates.mjs`; o autoteste planta esses casos (commit `a83c23d`).
 - **Commit:** `496b0f2296bb94ea7fec641795b9fb1f09c41f7b`
 
 ## 2026-12-03: o G10 podia ser calado pela configuração do knip
@@ -157,7 +157,7 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 ## 2026-12-03: o G10 barrava arquivo em uso
 
 - **O que aconteceu:** o mesmo agente (commit `36ad163`) tratou como sem uso todo arquivo sem import: o snapshot de `toMatchSnapshot`, a fixture lida com `readFileSync`, um `README.md` em `src/` e o mock de `__mocks__` usado por `vi.mock` sem fábrica eram barrados. Uma revisão percebeu.
-- **Mudança no harness:** o G10 reconhece esses quatro usos, o `AGENTS.md` os descreve e o autoteste cobre os casos em uso e as sobras.
+- **Mudança no harness:** o G10 reconhece esses quatro usos, o `AGENTS.md` os descreve e o autoteste cobre os casos em uso e as sobras (commit `a83c23d`).
 - **Commit:** `36e08c87b16e149a67f71d1e07a310e87b5d2b84`
 
 ## 2026-12-03: o G10 lia `@beta` de URL como marcador
@@ -175,7 +175,7 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 ## 2026-12-04: a R1 barrava código correto dentro de try/catch
 
 - **O que aconteceu:** o mesmo subagente (commit `be577e1`) exigia prova de que toda promise era consumida. `await withTimeout(q(), 5000)`, `await (c ? a() : b())`, ternário dentro de `Promise.all` e lista de promises esperada depois eram barrados como "sem await". Uma revisão percebeu.
-- **Mudança no harness:** a R1 julga só a promise descartada ou devolvida, e o autoteste exige que o código esperado pelo `try` passe. A guardada e nunca esperada passou a ser limite descrito no README.
+- **Mudança no harness:** a R1 julga só a promise descartada ou devolvida, e o autoteste exige que o código esperado pelo `try` passe. A guardada e nunca esperada passou a ser limite descrito no README (commit `db8ad03`).
 - **Commit:** `25be17f9671dd0550ee0a72afb2585911da6d8b1`
 
 ## 2026-12-04: registrar-migration registrava sobra de editor

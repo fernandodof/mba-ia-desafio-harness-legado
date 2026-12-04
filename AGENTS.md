@@ -51,7 +51,7 @@ Fora dos gates:
 - O comportamento da API não muda: rotas, corpos, status, códigos e mensagens. Erro: `{"error": "...", "message": "..."}`.
 - Mantenha nome e lugar de: `api/src/config/`, `api/src/domain/`, `api/src/http/`, `api/src/services/`, `api/src/repositories/`, `api/src/integrations/`, `api/src/main.ts`, `api/src/jobs/triage-worker.ts`, `web/src/`, `web/src/main.tsx` e o padrão `api/src/**/*.test.ts`.
 - Instale com `npm ci`. Commit já feito fica como está: sem squash, rebase ou amend.
-- Errou de verdade? Faça o commit da correção no harness e depois registre em `docs/incidentes.md`, com o hash.
+- Errou de verdade? Faça o commit da correção no harness e depois registre em `docs/incidentes.md`, com o hash. Confira em `git show --stat <hash>` que ele tem o que a entrada descreve; parte feita em outro commit, cite o hash dele.
 
 ## Detalhe: onde procurar
 - `README.md`: um gate acusou e o motivo não está claro (exceções do G10, limites da R1 e da R2), testes de integração, migration nova, decisões do projeto.
