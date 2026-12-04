@@ -308,9 +308,15 @@ const CASOS = [
       'api/src/http/zz_gates/h.ts': rota("function h(e: unknown) { throw e }\nr.get('/x', () => { q().catch(h) })"),
       'api/src/http/zz_gates/i.ts': rota("const o = { h: async () => { await q() } }\nr.get('/x', o['h'])"),
       'api/src/http/zz_gates/j.ts': rota("const hs = [async () => { await q() }]\nr.get('/x', hs[0])"),
+      'api/src/http/zz_gates/k.ts': rota("r.get('/x', (_req, res) => { void q(); res.end() })"),
+      'api/src/http/zz_gates/l.ts': rota("r.get('/x', (req, res) => { if (req.query.a) return req.query.b && q(); res.end() })"),
       'api/src/http/zz_gates/limpo.ts': rota(
         [
           "import { asyncHandler } from '../errors'",
+          // dentro do try, promise que é argumento, parte de expressão ou guardada não é julgada
+          "const espera = <T>(p: T) => p\nconst c = Math.random() > 0.5",
+          "r.get('/e', async (_req, res) => { try { await espera(q()); await (c ? q() : q()); res.end() } catch { res.end() } })",
+          "r.get('/f', async (_req, res) => { try { const ps = [q(), c ? q() : null]; await Promise.all(ps); res.end() } catch { res.end() } })",
           "const report = (e: unknown) => console.log(e)\nr.get('/d', () => { q().catch(report) })",
           "r.get('/a', asyncHandler(async () => { await q() }))",
           "r.get('/b', async (_req, res) => { try { res.json(await Promise.all([q(), q()])) } catch { res.end() } })",
@@ -320,7 +326,7 @@ const CASOS = [
       ),
     },
     linhas: [
-      ...['a.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts', 'g.ts', 'h.ts', 'i.ts', 'j.ts'].map((nome) => `R1 api/src/http/zz_gates/${nome}`),
+      ...['a.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts', 'g.ts', 'h.ts', 'i.ts', 'j.ts', 'k.ts', 'l.ts'].map((nome) => `R1 api/src/http/zz_gates/${nome}`),
       'R1 api/src/utils/zz_gates_r1.ts',
     ],
     proibidas: ['R1 api/src/http/zz_gates/limpo.ts'],

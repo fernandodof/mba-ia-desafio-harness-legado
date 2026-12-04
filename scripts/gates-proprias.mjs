@@ -75,7 +75,7 @@ function registrarMigrations(ROOT) {
 
 // R1: no Express 4 a promise rejeitada de um handler não chega ao errorHandler: o Node derruba o processo.
 // Vale para todo handler ou middleware registrado em app, router ou route() de api/src (fora os testes): ou vem
-// de asyncHandler, ou, se é async, o corpo é só try/catch, e nenhuma promise fica sem await ou .catch.
+// de asyncHandler, ou não descarta nem devolve promise sem .catch e, se é async, o corpo é só try/catch.
 export function rotasProtegidas(ROOT, codigo) {
   const ts = createRequire(path.join(ROOT, 'api/package.json'))('typescript')
   const relativo = (sf) => path.relative(ROOT, sf.fileName)
@@ -180,35 +180,25 @@ export function rotasProtegidas(ROOT, codigo) {
   }
   const contem = (no, teste) => teste(no) || Boolean(ts.forEachChild(no, (f) => contem(f, teste) || undefined))
 
-  // promises do corpo que ninguém espera nem trata: rejeitam fora de qualquer try
+  // promises descartadas (instrução solta, void) ou devolvidas sem tratar: rejeitam sem passar por catch nenhum
   function soltas(funcao) {
     const achados = []
-    const consumida = (no) => {
-      while (envolve(no.parent)) no = no.parent
-      const pai = no.parent
-      if (ts.isAwaitExpression(pai)) return true
-      // elo de uma cadeia que termina tratada
-      if (ts.isPropertyAccessExpression(pai) && pai.expression === no && ts.isCallExpression(pai.parent)) return true
-      // await Promise.all([a(), b()]): quem é julgado é o Promise.all
-      const lista = ts.isArrayLiteralExpression(pai) ? pai : no
-      const chamada = lista.parent
-      return ts.isCallExpression(chamada) && /^Promise\.(all|allSettled|race|any)$/.test(chamada.expression.getText())
+    const julgar = (no) => {
+      no = semCasca(no)
+      if (ts.isVoidExpression(no)) julgar(no.expression)
+      else if (ts.isConditionalExpression(no)) [no.whenTrue, no.whenFalse].forEach(julgar)
+      else if (ts.isBinaryExpression(no)) {
+        // c && q() descarta o q(); p = q() guarda
+        if (no.operatorToken.kind !== ts.SyntaxKind.EqualsToken) [no.left, no.right].forEach(julgar)
+      } else if (promessa(no) && !tratada(no)) achados.push(no)
     }
     const visitar = (no) => {
       if (ts.isFunctionLike(no)) return
-      if (ts.isCallExpression(no) && promessa(no) && !tratada(no) && !consumida(no)) achados.push(no)
-      else if (ts.isReturnStatement(no) && no.expression) devolvida(no.expression)
+      if ((ts.isExpressionStatement(no) || ts.isReturnStatement(no)) && no.expression) julgar(no.expression)
       ts.forEachChild(no, visitar)
     }
-    // return de uma variável com promise (a chamada já é julgada acima)
-    const devolvida = (no) => {
-      const valor = semCasca(no)
-      if (!ts.isCallExpression(valor) && !ts.isAwaitExpression(valor) && promessa(valor) && !tratada(valor)) {
-        achados.push(valor)
-      }
-    }
-    if (!ts.isBlock(funcao.body)) devolvida(funcao.body)
-    visitar(funcao.body)
+    if (ts.isBlock(funcao.body)) visitar(funcao.body)
+    else julgar(funcao.body)
     return achados
   }
 
@@ -224,7 +214,7 @@ export function rotasProtegidas(ROOT, codigo) {
         }
       }
     }
-    for (const no of soltas(funcao)) achados.push([no, 'promise sem await nem .catch'])
+    for (const no of soltas(funcao)) achados.push([no, 'promise descartada ou devolvida sem .catch'])
     return achados
   }
 
