@@ -1,35 +1,34 @@
 # AGENTS.md
-Este arquivo tem no máximo 60 linhas (o hook barra mais). Balcão: central de chamados. API (Express + Prisma + Postgres), worker de triagem e front (React + Vite). Responda e documente em português.
+Balcão: central de chamados. API (Express + Prisma + Postgres, em `api/`), worker de triagem (`api/src/jobs/triage-worker.ts`) e front (React + Vite, em `web/`). Responda e documente em português. Este arquivo é o índice, com no máximo 60 linhas (o hook barra mais).
 
-## Subir e derrubar (Node 22.12+, 24 ou 26+, e Docker)
-Na raiz:
+## Subir e derrubar
+Precisa de Node 22.12+, 24 ou 26+, Git e Docker com `docker compose`. Na raiz:
 ```bash
 bash scripts/balcao.sh subir      # banco, npm ci, migrations, seed, API, worker e front; pode repetir
 bash scripts/balcao.sh derrubar   # encerra os processos e o banco desta cópia; os dados ficam
 ```
-`derrubar` não mata processo que não reconhece: avisa o PID, e você relata. `subir` para enquanto restar um desses. A subida informa endereços, banco, anexos e a pasta dos logs (`.balcao/`).
-Cada cópia (clone ou worktree) tem portas, banco (projeto Compose e volume próprios), anexos (`.balcao/uploads`) e worker seus, definidos pelo caminho da pasta: use os endereços que a subida informar, não 4000/5173. As portas ficam em `.balcao/portas`; apague o arquivo só para escolher outras.
-Antes de remover uma cópia (o volume do banco sobrevive à pasta, os anexos não), rode nela `bash scripts/balcao.sh derrubar` e depois `docker compose -p <projeto que ele informar> down -v`, que apaga os dados dela.
-A subida define `DATABASE_URL`, `UPLOAD_DIR`, `PORT`, `CORS_ORIGIN` e a URL da API no front, vencendo `api/.env`; o resto (IA, JWT, intervalo do worker) vem de `api/.env`. Essas variáveis exportadas no terminal são ignoradas. Comandos npm rodados à mão usam `api/.env`, não o banco da cópia.
-API (saúde em `/api/health`) e front recarregam sozinhos. Mudou o worker, o `schema.prisma` ou uma dependência? Rode `subir` de novo. A IA é fake por padrão: nela, `[falha-ia]` no título faz a triagem falhar.
-Não encerre processo que você não iniciou: se uma porta estiver ocupada, avise.
+- A subida informa endereços da API e do front, banco (senha `balcao`), anexos, IA, hook e a pasta dos logs (`.balcao/`). Cada cópia (clone ou worktree) tem os seus, definidos pelo caminho da pasta: use os informados, não 4000/5173. Portas guardadas em `.balcao/portas` (apague só para escolher outras).
+- A subida define `DATABASE_URL`, `UPLOAD_DIR`, `PORT`, `CORS_ORIGIN` e a URL da API no front, vencendo `api/.env`; o resto (IA, JWT, intervalo do worker) vem de `api/.env`. Variáveis exportadas no terminal são ignoradas. Comandos npm rodados à mão usam `api/.env`, não o banco da cópia.
+- API (saúde em `/api/health`) e front recarregam sozinhos. Mudou o worker, o `schema.prisma` ou uma dependência? Rode `subir` de novo. A IA é fake por padrão: nela, `[falha-ia]` no título faz a triagem falhar.
+- Só encerre processo que você iniciou: porta ocupada ou PID que `derrubar` não reconhece, relate ao usuário. `subir` para enquanto restar um desses.
+- Remover uma cópia: nela, `derrubar` e depois `docker compose -p <projeto> down -v` (`<projeto>` é o `balcao-...` que o `derrubar` informa; apaga os dados dela). O volume sobrevive à pasta; os anexos não.
 
-## Verificar
-Antes de entregar, na raiz (dependências instaladas pela subida ou por `npm ci` em `api/` e `web/`; não usa banco nem `.env`):
+## Gates
+Antes de entregar, na raiz, com as dependências instaladas pela subida (não usa banco nem `.env`):
 ```bash
-node scripts/gates.mjs    # G1 tipos, G2 lint, G3 testes; G4 a G10 são de camada; R1 e R2, próprias
+node scripts/gates.mjs    # G1 tipos, G2 lint, G3 testes, G4 a G10 camadas, R1 e R2 próprias
 ```
-Roda tudo e, se falhar, termina com uma linha `ID arquivo` por violação. Corrija o código: comentário que desliga lint ou tipo, teste pulado, `todo` ou `it.fails` e arquivo que o `tsc` não lê são violações. Mexeu nos gates ou no hook? Com o `git status` limpo, rode `node scripts/gates-teste.mjs` (planta violações, confere e apaga).
+Falhou, termina com uma linha `ID arquivo` por violação. Corrija o código: comentário que desliga lint ou tipo, teste pulado, `todo` ou `it.fails` e arquivo que o `tsc` não lê também são violações.
 
-Hook: `subir` ativa `.githooks/` (`core.hooksPath`, vale em todas as worktrees do clone). Antes de commit e de merge sem conflito, roda os gates (tipos, lint, testes) e bloqueia se falharem; rebase, cherry-pick e revert não passam por ele.
-- Verifica o que vai no commit, extraído numa pasta temporária sem `.git` e com o `node_modules` da cópia por link; gate novo precisa funcionar lá. Mudou dependência ou `schema.prisma`? Rode `subir` antes.
-- Worktree nova: rode `subir` nela (sem dependências, o commit é bloqueado). Branch sem `.githooks/` não tem hook. Se `subir` avisar que não ativou, siga o aviso. Não use `--no-verify`.
-Fora do comando:
+Mexeu nos gates ou no hook? Com o `git status` limpo: `node scripts/gates-teste.mjs` (alguns minutos) e `bash kit-gates/verificar.sh . "node scripts/gates.mjs"`.
+
+Hook: `subir` ativa `.githooks/` (`core.hooksPath`, vale em todas as worktrees do clone). Commit e merge sem conflito rodam todos os gates sobre o conteúdo do commit; rebase, cherry-pick e revert não passam por ele. Worktree nova, dependência ou `schema.prisma` mudados: rode `subir` antes do commit. Se `subir` avisar que não ativou o hook, siga o aviso. Commit sempre com o hook, sem `--no-verify`.
+
+Fora dos gates:
 - `cd web && npm run build`: build do front.
-- `cd blackbox && npm ci && npm test`: contrato da API; exige API e worker no ar. Grava dados no banco. Passe a API da cópia em `API_URL=<endereço informado pela subida>` (sem ela, vai em http://localhost:4000).
-- `API_URL=<endereço> node linha-de-base/conferir.mjs`: compara status e corpo do que a suíte não cobre com o código original; mesmas exigências. Diferença é regressão: não regrave para passar.
-
-Os testes em `api/test/integration/` ficam fora dos gates: um deles falha de forma intermitente. Eles apagam os dados do banco de `DATABASE_URL_TEST` (`balcao_test`): nunca aponte para `balcao`.
+- `cd blackbox && npm ci && API_URL=<API> npm test`: contrato da API. `<API>` é o endereço que a subida informa; exige API e worker no ar; grava no banco.
+- `API_URL=<API> node linha-de-base/conferir.mjs` (na raiz, mesmas exigências): compara com o código original o que a suíte não cobre. Diferença é regressão: corrija o código, sem regravar `linha-de-base/esperado.txt`.
+- `api/test/integration/`: apagam os dados do banco de `DATABASE_URL_TEST` (`balcao_test`); nunca aponte para `balcao`. Um deles falha de forma intermitente.
 
 ## Contas da seed
 - admin: `admin@balcao.dev` / `Admin@123`
@@ -37,24 +36,24 @@ Os testes em `api/test/integration/` ficam fora dos gates: um deles falha de for
 - cliente: `cliente@balcao.dev` / `Cliente@123`
 
 ## Regras de camada
-São o alvo para código novo. Os gates verificam todas as marcadas e o `any` explícito (G2).
 - G4: `api/src/http/` não importa `@prisma/client` nem `api/src/repositories/`, nem por arquivo que os repasse. Rota usa serviço montado em `api/src/container.ts`, que exporta serviços, nunca repositório.
+- G5: em `api/src/`, `process.env` só em `api/src/config/` (sem copiar nem desestruturar o `process`); em `web/src/`, `import.meta.env` só em `web/src/config/`.
 - G6: `api/src/services/` não importa `express`, `multer` nem `api/src/http/`, nem só tipos, nem usa os tipos globais `Express.*`. Erro de serviço é o `HttpError` de `api/src/domain/errors.ts`.
-- G5: em `api/src/`, `process.env` só em `api/src/config/` (não copie nem desestruture o `process`); em `web/src/`, `import.meta.env` só em `web/src/config/`.
 - G7: `openai` só é importado em `api/src/integrations/`.
 - G8: `web/` não importa nada de `api/`, nem só tipos (o front declara os seus).
 - G9: sem import circular em `api/src/` e `web/src/`, inclusive só de tipo, `import()` e `export from`.
-- G10 (`knip`): sem arquivo, export (inclusive de tipo, ou usado só no próprio arquivo) ou dependência sem uso em `api/` e `web/`; uso por teste conta. Fora de código valem o importado, o citado em CSS ou HTML, `README.md`, o snapshot de teste existente e o arquivo que um teste com `readFile` cita pelo nome, na pasta dele ou abaixo. Mock em `__mocks__` só vale ao lado do módulo e com `vi.mock('./x')` sem fábrica (de pacote, use fábrica). Apague em vez de ignorar: `@public`, `@beta`, `@alias`, `peerDependencies` e `optionalDependencies` são violações. Dependência precisa de import ou de script que a chame; a usada de outro jeito entra, com o motivo, em `SEM_IMPORT` de `scripts/gates.mjs`. Entrada nova (arquivo que ninguém importa) vai em `entry` do `knip.json` do pacote; chave nova nele, ou `knip` no `package.json`, é violação.
+- G10: sem arquivo, export (inclusive de tipo, ou usado só no próprio arquivo) ou dependência sem uso; apague em vez de ignorar. Não-código em `src/` vale se importado, citado em CSS ou HTML, `README.md`, snapshot de teste existente ou lido por teste. Antes de exceção, entrada nova ou mock, leia "G10 em detalhe" no `README.md`.
+- G2: sem `any` explícito.
+- R1: handler do Express usa `asyncHandler` (no Express 4 a promise rejeitada derruba a API).
+- R2: migration existente não se edita nem se apaga. Nova: crie, ajuste o SQL, `node scripts/gates-proprias.mjs registrar-migration` e commit junto com `api/prisma/migrations.sha256`.
 
 ## Convenções
 - O comportamento da API não muda: rotas, corpos, status, códigos e mensagens. Erro: `{"error": "...", "message": "..."}`.
-- Não renomeie nem mova: `api/src/config/`, `api/src/domain/`, `api/src/http/`, `api/src/services/`, `api/src/repositories/`, `api/src/integrations/`, `api/src/main.ts`, `api/src/jobs/triage-worker.ts`, `web/src/`, `web/src/main.tsx` e o padrão `api/src/**/*.test.ts`.
-- R1: handler do Express usa `asyncHandler`; sem ele, nenhuma promise solta e, se async, o corpo é só `try/catch` (no Express 4 a rejeição derruba a API).
-- R2: migration existente não se edita nem se apaga. Nova: crie, ajuste o SQL, `node scripts/gates-proprias.mjs registrar-migration` e commit junto com `api/prisma/migrations.sha256`.
-- Instale com `npm ci`. Não faça squash, rebase nem amend em commit já feito.
-- Errou de verdade? Faça o commit da correção no harness e registre em `docs/incidentes.md`.
+- Mantenha nome e lugar de: `api/src/config/`, `api/src/domain/`, `api/src/http/`, `api/src/services/`, `api/src/repositories/`, `api/src/integrations/`, `api/src/main.ts`, `api/src/jobs/triage-worker.ts`, `web/src/`, `web/src/main.tsx` e o padrão `api/src/**/*.test.ts`.
+- Instale com `npm ci`. Commit já feito fica como está: sem squash, rebase ou amend.
+- Errou de verdade? Faça o commit da correção no harness e depois registre em `docs/incidentes.md`, com o hash.
 
-## Detalhe
-- `ENUNCIADO.md`: requisitos e invariantes (G1 a G10).
-- `README.md`: instruções antigas para humanos (onde divergir, vale este); a seção Gates detalha R1, R2 e os `exemplos-de-violacao/`.
-- `kit-gates/README.md`: como o corretor testa os gates.
+## Detalhe: onde procurar
+- `README.md`: um gate acusou e o motivo não está claro (exceções do G10, limites da R1 e da R2), testes de integração, migration nova, decisões do projeto.
+- `docs/incidentes.md`: antes de mexer em `scripts/` ou `.githooks/`, o que já deu errado.
+- `ENUNCIADO.md`: requisitos e invariantes (G1 a G10). `kit-gates/README.md`: como o corretor testa os gates.
