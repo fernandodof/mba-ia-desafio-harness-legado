@@ -165,3 +165,21 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** o mesmo agente (commit `36ad163`) procurava `@public`, `@beta` e `@alias` colados em qualquer texto: `https://unpkg.com/react@beta` num comentário ou texto era violação. Uma revisão percebeu.
 - **Mudança no harness:** o marcador colado em palavra ou barra não conta; o limite está num `shortcut:` em `scripts/gates.mjs`.
 - **Commit:** `b6a29b8d813424ef62aa9523a766e0e8acac88b9`
+
+## 2026-12-04: a R1 deixava passar handler que derruba a API
+
+- **O que aconteceu:** o subagente do Claude Code que escreveu a R1 (commit `be577e1`) só examinava o `h` do `.catch` quando escrito no lugar e não olhava handler lido por índice. `q().catch(report)` com `report` async ou que lança, `r.get('/x', c['h'])` e `r.get('/x', hs[0])` passavam. Uma revisão percebeu.
+- **Mudança no harness:** a R1 segue o `h` passado por nome até a declaração, recusa o que devolve promise e confere o handler lido por índice; o autoteste planta os quatro casos.
+- **Commit:** `2b2a0e48c984e7e902b0deafef569a9a0d558f60`
+
+## 2026-12-04: a R1 barrava código correto dentro de try/catch
+
+- **O que aconteceu:** o mesmo subagente (commit `be577e1`) exigia prova de que toda promise era consumida. `await withTimeout(q(), 5000)`, `await (c ? a() : b())`, ternário dentro de `Promise.all` e lista de promises esperada depois eram barrados como "sem await". Uma revisão percebeu.
+- **Mudança no harness:** a R1 julga só a promise descartada ou devolvida, e o autoteste exige que o código esperado pelo `try` passe. A guardada e nunca esperada passou a ser limite descrito no README.
+- **Commit:** `25be17f9671dd0550ee0a72afb2585911da6d8b1`
+
+## 2026-12-04: registrar-migration registrava sobra de editor
+
+- **O que aconteceu:** o mesmo subagente (commit `be577e1`) tratou como migration todo arquivo de `api/prisma/migrations/`. `.migration.sql.swp`, `~` e `.orig` barravam os gates, eram registrados pelo comando e, apagados, viravam "migration não se apaga". Uma revisão percebeu.
+- **Mudança no harness:** a R2 e o comando só consideram `<pasta>/migration.sql` e `migration_lock.toml`, e o autoteste planta as sobras.
+- **Commit:** `8bfe4b14af7436a9e2d3205ea86c16bbd5672e12`

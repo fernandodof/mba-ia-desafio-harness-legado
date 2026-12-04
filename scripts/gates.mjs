@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fronteiras } from './gates-fronteiras.mjs'
+import { migrationsImutaveis, rotasProtegidas } from './gates-proprias.mjs'
 
 const ROOT = realpathSync.native(fileURLToPath(new URL('..', import.meta.url)))
 
@@ -336,6 +337,9 @@ const GATES = [
   ['G8', () => fronteiras(ROOT, codigo).frontSemApi()],
   ['G9', () => fronteiras(ROOT, codigo).ciclos()],
   ['G10', () => [...semUso(), ...fronteiras(ROOT, codigo).soltos()]],
+  // regras próprias (scripts/gates-proprias.mjs)
+  ['R1', () => rotasProtegidas(ROOT, codigo)],
+  ['R2', () => migrationsImutaveis(ROOT)],
 ]
 
 const violacoes = new Set()

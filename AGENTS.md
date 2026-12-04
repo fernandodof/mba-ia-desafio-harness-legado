@@ -7,8 +7,7 @@ Na raiz:
 bash scripts/balcao.sh subir      # banco, npm ci, migrations, seed, API, worker e front; pode repetir
 bash scripts/balcao.sh derrubar   # encerra os processos e o banco desta cópia; os dados ficam
 ```
-`derrubar` não mata processo que não reconhece: avisa o PID, e você relata. `subir` para enquanto restar um desses.
-A subida informa endereços, banco, anexos e a pasta dos logs (`.balcao/`).
+`derrubar` não mata processo que não reconhece: avisa o PID, e você relata. `subir` para enquanto restar um desses. A subida informa endereços, banco, anexos e a pasta dos logs (`.balcao/`).
 Cada cópia (clone ou worktree) tem portas, banco (projeto Compose e volume próprios), anexos (`.balcao/uploads`) e worker seus, definidos pelo caminho da pasta: use os endereços que a subida informar, não 4000/5173. As portas ficam em `.balcao/portas`; apague o arquivo só para escolher outras.
 Antes de remover uma cópia (o volume do banco sobrevive à pasta, os anexos não), rode nela `bash scripts/balcao.sh derrubar` e depois `docker compose -p <projeto que ele informar> down -v`, que apaga os dados dela.
 A subida define `DATABASE_URL`, `UPLOAD_DIR`, `PORT`, `CORS_ORIGIN` e a URL da API no front, vencendo `api/.env`; o resto (IA, JWT, intervalo do worker) vem de `api/.env`. Essas variáveis exportadas no terminal são ignoradas. Comandos npm rodados à mão usam `api/.env`, não o banco da cópia.
@@ -18,10 +17,9 @@ Não encerre processo que você não iniciou: se uma porta estiver ocupada, avis
 ## Verificar
 Antes de entregar, na raiz (dependências instaladas pela subida ou por `npm ci` em `api/` e `web/`; não usa banco nem `.env`):
 ```bash
-node scripts/gates.mjs    # G1 tipos, G2 lint, G3 testes; G4 a G10 são regras de camada (abaixo)
+node scripts/gates.mjs    # G1 tipos, G2 lint, G3 testes; G4 a G10 são de camada; R1 e R2, próprias
 ```
-Roda tudo e, se falhar, termina com uma linha `ID arquivo` por violação. Corrija o código: comentário que desliga lint ou tipo, teste pulado, `todo` ou `it.fails` e arquivo que o `tsc` não lê são violações.
-Mexeu nos gates ou no hook? Com o `git status` limpo, rode `node scripts/gates-teste.mjs` (planta violações, confere e apaga).
+Roda tudo e, se falhar, termina com uma linha `ID arquivo` por violação. Corrija o código: comentário que desliga lint ou tipo, teste pulado, `todo` ou `it.fails` e arquivo que o `tsc` não lê são violações. Mexeu nos gates ou no hook? Com o `git status` limpo, rode `node scripts/gates-teste.mjs` (planta violações, confere e apaga).
 
 Hook: `subir` ativa `.githooks/` (`core.hooksPath`, vale em todas as worktrees do clone). Antes de commit e de merge sem conflito, roda os gates (tipos, lint, testes) e bloqueia se falharem; rebase, cherry-pick e revert não passam por ele.
 - Verifica o que vai no commit, extraído numa pasta temporária sem `.git` e com o `node_modules` da cópia por link; gate novo precisa funcionar lá. Mudou dependência ou `schema.prisma`? Rode `subir` antes.
@@ -51,10 +49,12 @@ São o alvo para código novo. Os gates verificam todas as marcadas e o `any` ex
 ## Convenções
 - O comportamento da API não muda: rotas, corpos, status, códigos e mensagens. Erro: `{"error": "...", "message": "..."}`.
 - Não renomeie nem mova: `api/src/config/`, `api/src/domain/`, `api/src/http/`, `api/src/services/`, `api/src/repositories/`, `api/src/integrations/`, `api/src/main.ts`, `api/src/jobs/triage-worker.ts`, `web/src/`, `web/src/main.tsx` e o padrão `api/src/**/*.test.ts`.
-- Instale com `npm ci`. Migration já aplicada não se edita. Não faça squash, rebase nem amend em commit já feito.
+- R1: handler do Express usa `asyncHandler`; sem ele, nenhuma promise solta e, se async, o corpo é só `try/catch` (no Express 4 a rejeição derruba a API).
+- R2: migration existente não se edita nem se apaga. Nova: crie, ajuste o SQL, `node scripts/gates-proprias.mjs registrar-migration` e commit junto com `api/prisma/migrations.sha256`.
+- Instale com `npm ci`. Não faça squash, rebase nem amend em commit já feito.
 - Errou de verdade? Faça o commit da correção no harness e registre em `docs/incidentes.md`.
 
 ## Detalhe
 - `ENUNCIADO.md`: requisitos e invariantes (G1 a G10).
-- `README.md`: instruções antigas para humanos; onde divergir deste arquivo, vale este.
+- `README.md`: instruções antigas para humanos (onde divergir, vale este); a seção Gates detalha R1, R2 e os `exemplos-de-violacao/`.
 - `kit-gates/README.md`: como o corretor testa os gates.

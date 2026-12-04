@@ -1,7 +1,7 @@
 // Autoteste do comando de gates: node scripts/gates-teste.mjs
 // Planta cada caso, roda os gates, exige a linha "ID arquivo" e apaga o que criou.
-// Só roda com o git status limpo. De arquivo que já existia, só mexe nos JSON de "alterados", e devolve o
-// conteúdo original, também na interrupção (menos com kill -9: aí é git checkout nesses arquivos).
+// Só roda com o git status limpo. De arquivo que já existia, só mexe nos de "alterados", "patch" e "registrar", e
+// devolve o conteúdo original, também na interrupção (menos com kill -9: aí é git checkout nesses arquivos).
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,8 +21,14 @@ const declarar = (secao, nomes) => (json) => {
 const SEM_USO_API = ['ws', 'undici', 'jsdom', 'vite', 'path', '@vitest/ui', '@opentelemetry/api', '@types/bun', '@types/ws']
 const SEM_USO_WEB = ['sass', 'yaml', 'tsx', 'esbuild', '@types/node', '@types/yaml']
 
-// cada caso: arquivos plantados ou JSON alterados, linhas exigidas e (opcionais) linhas proibidas e trechos
-// exigidos na saída
+const PATCH_R1 = 'exemplos-de-violacao/R1-rota-async-sem-protecao.patch'
+const PATCH_R2 = 'exemplos-de-violacao/R2-migration-editada.patch'
+const LISTA = 'api/prisma/migrations.sha256'
+const rota = (corpo) =>
+  `import { Router } from 'express'\nconst r = Router()\nconst q = () => Promise.resolve(1)\n${corpo}\nexport default r\n`
+
+// cada caso: arquivos plantados, arquivos alterados (JSON ou texto) ou patch, linhas exigidas e (opcionais) linhas
+// proibidas, trechos exigidos na saída, registrar (roda antes o passo da migration nova) e o código de saída
 const CASOS = [
   {
     nome: 'supressões de tipo em qualquer forma que o TypeScript aceita',
@@ -288,6 +294,80 @@ const CASOS = [
     linhas: ['G10 api/package.json knip', 'G10 web/knip.json', 'G10 api/knip.json'],
   },
   {
+    nome: 'handler async sem proteção, nas formas de registrar',
+    arquivos: {
+      'api/src/http/zz_gates/a.ts': rota("r.route('/x').get([async () => { await q() }])"),
+      'api/src/http/zz_gates/b.ts': rota("import { h } from '../../utils/zz_gates_r1'\nr.use('/x', h)"),
+      'api/src/utils/zz_gates_r1.ts': 'export const h = async () => { await Promise.resolve() }\n',
+      'api/src/http/zz_gates/c.ts': rota("r.get('/x', (_req, res) => { q().then(() => res.end()) })"),
+      'api/src/http/zz_gates/d.ts': rota("r.get('/x', async (_req, res) => { try { res.json(await q()) } catch (e) { throw e } })"),
+      'api/src/http/zz_gates/e.ts': rota("r.get('/x', async (_req, res) => { try { return q() } catch { res.end() } })"),
+      'api/src/http/zz_gates/f.ts': rota("r.post('/x', h)\nasync function h() { await q() }"),
+      // o h do .catch passado por nome é conferido como o escrito no lugar
+      'api/src/http/zz_gates/g.ts': rota("const h = async () => { await q() }\nr.get('/x', () => { q().catch(h) })"),
+      'api/src/http/zz_gates/h.ts': rota("function h(e: unknown) { throw e }\nr.get('/x', () => { q().catch(h) })"),
+      'api/src/http/zz_gates/i.ts': rota("const o = { h: async () => { await q() } }\nr.get('/x', o['h'])"),
+      'api/src/http/zz_gates/j.ts': rota("const hs = [async () => { await q() }]\nr.get('/x', hs[0])"),
+      'api/src/http/zz_gates/k.ts': rota("r.get('/x', (_req, res) => { void q(); res.end() })"),
+      'api/src/http/zz_gates/l.ts': rota("r.get('/x', (req, res) => { if (req.query.a) return req.query.b && q(); res.end() })"),
+      'api/src/http/zz_gates/limpo.ts': rota(
+        [
+          "import { asyncHandler } from '../errors'",
+          // dentro do try, promise que é argumento, parte de expressão ou guardada não é julgada
+          "const espera = <T>(p: T) => p\nconst c = Math.random() > 0.5",
+          "r.get('/e', async (_req, res) => { try { await espera(q()); await (c ? q() : q()); res.end() } catch { res.end() } })",
+          "r.get('/f', async (_req, res) => { try { const ps = [q(), c ? q() : null]; await Promise.all(ps); res.end() } catch { res.end() } })",
+          "const report = (e: unknown) => console.log(e)\nr.get('/d', () => { q().catch(report) })",
+          "r.get('/a', asyncHandler(async () => { await q() }))",
+          "r.get('/b', async (_req, res) => { try { res.json(await Promise.all([q(), q()])) } catch { res.end() } })",
+          "r.get('/c', (_req, res, next) => { q().then(() => res.end()).catch(next) })",
+          "const m = new Map<string, () => Promise<void>>()\nm.set('a', async () => { await q() })",
+        ].join('\n'),
+      ),
+    },
+    linhas: [
+      ...['a.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts', 'g.ts', 'h.ts', 'i.ts', 'j.ts', 'k.ts', 'l.ts'].map((nome) => `R1 api/src/http/zz_gates/${nome}`),
+      'R1 api/src/utils/zz_gates_r1.ts',
+    ],
+    proibidas: ['R1 api/src/http/zz_gates/limpo.ts'],
+  },
+  { nome: 'exemplo de violação da R1', patch: PATCH_R1, linhas: ['R1 api/src/http/routes/exemplo-violacao-r1.ts'] },
+  {
+    nome: 'exemplo de violação da R2',
+    patch: PATCH_R2,
+    linhas: ['R2 api/prisma/migrations/20261003161357_init/migration.sql'],
+  },
+  {
+    nome: 'migration fora da lista e entrada da lista sem arquivo',
+    arquivos: { 'api/prisma/migrations/zz_gates/migration.sql': 'SELECT 1;\n' },
+    alterados: {
+      [LISTA]: [(t) => `${t.replace(/^.*_init\/.*\n/m, '')}${'0'.repeat(64)}  api/prisma/migrations/zz_apagada/migration.sql\n`],
+    },
+    linhas: [
+      'R2 api/prisma/migrations/zz_gates/migration.sql',
+      'R2 api/prisma/migrations/20261003161357_init/migration.sql',
+      'R2 api/prisma/migrations/zz_apagada/migration.sql',
+    ],
+  },
+  {
+    nome: 'sobra de editor ao lado da migration não é migration',
+    arquivos: Object.fromEntries(
+      ['.migration.sql.swp', 'migration.sql~', 'migration.sql.orig'].map((nome) => [
+        `api/prisma/migrations/20261003161357_init/${nome}`,
+        'x\n',
+      ]),
+    ),
+    codigo: 0,
+    linhas: [],
+  },
+  {
+    nome: 'migration nova registrada pelo passo documentado passa',
+    arquivos: { 'api/prisma/migrations/zz_gates/migration.sql': 'SELECT 1;\n' },
+    registrar: true,
+    codigo: 0,
+    linhas: [],
+  },
+  {
     nome: 'o que não é código vale quando alguém usa; sobra continua sendo violação',
     arquivos: {
       'api/src/zz_gates/a.ts': 'export const a = () => 1\n',
@@ -349,14 +429,32 @@ function alterar(alterados) {
   for (const [relativo, mudancas] of Object.entries(alterados)) {
     const arquivo = path.join(ROOT, relativo)
     const original = readFileSync(arquivo, 'utf8')
+    originais.set(arquivo, original)
+    if (!arquivo.endsWith('.json')) {
+      writeFileSync(arquivo, mudancas.reduce((texto, mudar) => mudar(texto), original))
+      continue
+    }
     const json = JSON.parse(original)
     for (const mudar of mudancas) mudar(json)
-    originais.set(arquivo, original)
     writeFileSync(arquivo, `${JSON.stringify(json, null, 2)}\n`)
   }
 }
 
+let aplicado
+function aplicar(patch) {
+  execFileSync('git', ['apply', patch], { cwd: ROOT })
+  aplicado = patch
+}
+
+function registrar() {
+  const lista = path.join(ROOT, LISTA)
+  originais.set(lista, readFileSync(lista, 'utf8'))
+  execFileSync(process.execPath, ['scripts/gates-proprias.mjs', 'registrar-migration'], { cwd: ROOT })
+}
+
 function limpar() {
+  if (aplicado) execFileSync('git', ['apply', '-R', aplicado], { cwd: ROOT })
+  aplicado = undefined
   for (const [arquivo, original] of originais) writeFileSync(arquivo, original)
   originais.clear()
   for (const arquivo of criados.splice(0)) rmSync(arquivo, { force: true })
@@ -404,17 +502,25 @@ if (base.codigo !== 0) {
 }
 
 let falhas = 0
-for (const { nome, arquivos = {}, alterados = {}, linhas, proibidas = [], trechos = [] } of CASOS) {
+for (const caso of CASOS) {
+  const { nome, arquivos = {}, alterados = {}, patch, linhas, proibidas = [], trechos = [], codigo = 1 } = caso
   let r
   try {
     plantar(arquivos)
     alterar(alterados)
+    if (patch) aplicar(patch)
+    if (caso.registrar) registrar()
     r = await gates()
+  } catch (err) {
+    // patch que não aplica mais, arquivo que já existe etc.: o caso falha e os outros rodam
+    console.log(`FALHOU  ${nome}\n        ${err.message}`)
+    falhas++
+    continue
   } finally {
     limpar()
   }
   const problemas = [
-    ...(r.codigo === 1 ? [] : [`saiu com código ${r.codigo}`]),
+    ...(r.codigo === codigo ? [] : [`saiu com código ${r.codigo}`]),
     ...linhas.filter((l) => !r.linhas.includes(l)).map((l) => `faltou: ${l}`),
     ...proibidas.filter((l) => r.linhas.includes(l)).map((l) => `não devia ter: ${l}`),
     ...trechos.filter((t) => !r.saida.includes(t)).map((t) => `faltou na saída: ${t}`),
@@ -466,16 +572,22 @@ try {
       1,
       'falta o AGENTS.md',
     ],
+    // o hook extrai o índice sem .git: as regras próprias valem lá também
+    ['pre-commit barra a violação da R1', () => execFileSync('git', ['apply', '--cached', PATCH_R1], git), 1, 'os gates falharam'],
+    ['pre-commit barra a violação da R2', () => execFileSync('git', ['apply', '--cached', PATCH_R2], git), 1, 'os gates falharam'],
   ]) {
     let r
     try {
       execFileSync('git', ['read-tree', 'HEAD'], git)
       preparar()
       r = spawnSync('bash', ['.githooks/pre-commit'], git)
+    } catch (err) {
+      r = { status: null, stdout: '', stderr: err.message }
     } finally {
       limpar()
     }
-    const ok = r.status === esperado && r.stderr.includes(mensagem)
+    const regra = nome.match(/R\d$/)?.[0]
+    const ok = r.status === esperado && r.stderr.includes(mensagem) && (!regra || r.stdout.includes(`\n${regra} api/`))
     console.log(`${ok ? 'ok' : 'FALHOU'}  ${nome}`)
     if (!ok) {
       console.log(`${r.stdout}${r.stderr}`)
