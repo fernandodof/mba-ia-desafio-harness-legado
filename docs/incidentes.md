@@ -207,3 +207,9 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 - **O que aconteceu:** subagentes do Claude Code que registraram os incidentes das issues 08 e 09 não conferiram o conteúdo do hash: duas entradas do G10 citavam casos de autoteste e uma da R1 citava texto no README que o commit apontado não tem (estão em `a83c23d` e `db8ad03`). O ensaio do fluxo do avaliador percebeu.
 - **Mudança no harness:** o `AGENTS.md` manda conferir o hash com `git show --stat` e citar o commit de cada parte; as três entradas passaram a citá-lo.
 - **Commit:** `a3273fdde501e4ac950026538acfbc0106caf287`
+
+## 2026-12-04: G8 deixava o CSS do front carregar arquivo de `api/`
+
+- **O que aconteceu:** o agente do Claude Code que escreveu a G8 (commit `7f53448`) só lia imports de TypeScript e JavaScript, e o furo ficou anotado como limite (`shortcut:`). Um CSS de `web/src/` com `@import` ou `url()` apontando para `api/`, importado pelo front, passava nos gates. O ensaio do fluxo do avaliador percebeu.
+- **Mudança no harness:** a G8 lê os `@import` e `url()` dos CSS de `web/src/`, e o autoteste planta os dois e um CSS limpo.
+- **Commit:** `083f6f2552b4e55eec75b00e380de4a02056c41c`
