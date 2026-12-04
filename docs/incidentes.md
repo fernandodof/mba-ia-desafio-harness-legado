@@ -192,7 +192,7 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 
 ## 2026-12-04: documentação afirmava mais do que o código faz
 
-- **O que aconteceu:** subagentes do Claude Code (commits `4033f83` e `db2b7fe`) escreveram sem conferir que cherry-pick e revert nunca passam pelo hook (o `--continue` depois de conflito passa), que variáveis do terminal são ignoradas (nos comandos à mão elas vencem o `api/.env`, e os testes de integração apagam o banco de `DATABASE_URL_TEST`), que a falha em `127.0.0.1` era de CORS (no macOS o front nem abre lá), que o `CLAUDE.md` antigo tinha 115 linhas (tinha 114) e omitiram o `dbf9664` da G5. Uma revisão percebeu.
+- **O que aconteceu:** subagentes do Claude Code (commits `4033f83` e `db2b7fe`) afirmaram, sem conferir, que cherry-pick e revert nunca passam pelo hook (o `--continue` depois de conflito passa), que quaisquer variáveis do terminal são ignoradas (nos comandos à mão elas vencem o `api/.env`, e os testes de integração apagam o banco de `DATABASE_URL_TEST`), que a falha em `127.0.0.1` era de CORS (no macOS o front nem abre lá), que o `CLAUDE.md` antigo tinha 115 linhas (tinha 114). Também omitiram o `dbf9664` da G5. Uma revisão percebeu.
 - **Mudança no harness:** o `AGENTS.md` e o `README.md` dizem o que foi conferido em cada ponto.
 - **Commit:** `6e33ab381fd5e89d9a578425a34e5d42bbf60749`
 
