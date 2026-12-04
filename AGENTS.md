@@ -7,8 +7,8 @@ Precisa de Node 22.12+, 24 ou 26+, Git e Docker com `docker compose`. Na raiz, `
 bash scripts/balcao.sh subir
 bash scripts/balcao.sh derrubar
 ```
-- A subida informa endereços da API e do front, banco (senha `balcao`), anexos, IA, hook e a pasta dos logs (`.balcao/`). Cada cópia (clone ou worktree) tem os seus, definidos pelo caminho da pasta: use os informados, não 4000/5173. Portas guardadas em `.balcao/portas` (apague só para escolher outras).
-- A subida define `DATABASE_URL`, `UPLOAD_DIR`, `PORT`, `CORS_ORIGIN` e a URL da API no front, vencendo `api/.env`; o resto (IA, JWT, intervalo do worker) vem de `api/.env`. Variáveis exportadas no terminal são ignoradas. Comandos npm rodados à mão usam `api/.env`, não o banco da cópia.
+- A subida informa endereços da API e do front, banco (senha `balcao`), anexos, IA, hook e a pasta dos logs (`.balcao/`). Cada cópia (clone ou worktree) tem os seus e o próprio worker, definidos pelo caminho da pasta: use os informados, não 4000/5173. Portas guardadas em `.balcao/portas` (apague só para escolher outras).
+- A subida define `DATABASE_URL`, `UPLOAD_DIR`, `PORT`, `CORS_ORIGIN` e a URL da API no front, vencendo `api/.env`; o resto (IA, JWT, intervalo do worker) vem de `api/.env`. Para essas configurações, a subida ignora o que o terminal exportou. Comandos rodados à mão não: usam `api/.env` (não o banco da cópia), e variável exportada vence o arquivo, inclusive `DATABASE_URL_TEST`.
 - API (saúde em `/api/health`) e front recarregam sozinhos. Mudou o worker, o `schema.prisma` ou uma dependência? Rode `subir` de novo. A IA é fake por padrão: nela, `[falha-ia]` no título faz a triagem falhar.
 - Só encerre processo que você iniciou: porta ocupada ou PID que `derrubar` não reconhece, relate ao usuário. `subir` para enquanto restar um desses.
 - Remover uma cópia: nela, `derrubar` e depois `docker compose -p <projeto> down -v` (`<projeto>` é o `balcao-...` que o `derrubar` informa; apaga os dados dela). O volume sobrevive à pasta; os anexos não.
@@ -22,7 +22,7 @@ Falhou, termina com uma linha `ID arquivo` por violação. Corrija o código: co
 
 Mexeu nos gates ou no hook? Com o `git status` limpo: `node scripts/gates-teste.mjs` (alguns minutos) e `bash kit-gates/verificar.sh . "node scripts/gates.mjs"`.
 
-Hook: `subir` ativa `.githooks/` (`core.hooksPath`, vale em todas as worktrees do clone). Commit e merge sem conflito rodam todos os gates sobre o conteúdo do commit; rebase, cherry-pick e revert não passam por ele. Worktree nova, dependência ou `schema.prisma` mudados: rode `subir` antes do commit. Se `subir` avisar que não ativou o hook, siga o aviso. Commit sempre com o hook, sem `--no-verify`.
+Hook: `subir` ativa `.githooks/` (`core.hooksPath`, vale em todas as worktrees do clone). Commit e merge sem conflito rodam todos os gates sobre o conteúdo do commit, extraído numa pasta temporária sem `.git`, com o `node_modules` por link: gate novo tem de funcionar lá. Rebase nunca roda o hook; cherry-pick e revert só no `--continue` depois de conflito. Worktree nova, dependência ou `schema.prisma` mudados: rode `subir` antes do commit. Se `subir` avisar que não ativou o hook, siga o aviso. Commit sempre com o hook, sem `--no-verify`.
 
 Fora dos gates:
 - `(cd web && npm run build)`: build do front.

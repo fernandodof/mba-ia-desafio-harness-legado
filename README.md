@@ -87,7 +87,7 @@ docker compose -p <projeto> down -v
 
 Por padrão a IA é fake: classifica por palavras-chave e não precisa de chave. Com `[falha-ia]` no título, a triagem falha de propósito. O modo OpenAI (`AI_MODE=openai` e `OPENAI_API_KEY` em `api/.env`, seguido de nova subida) não é testado neste projeto.
 
-A subida define banco, pasta de anexos, portas, CORS e a URL da API no front, e esses valores vencem o `api/.env`. IA, JWT e intervalo do worker vêm de `api/.env`. Variáveis exportadas no terminal para essas configurações são ignoradas. API e front recarregam sozinhos; mudou o worker, o `schema.prisma` ou uma dependência, rode `subir` de novo.
+A subida define banco, pasta de anexos, portas, CORS e a URL da API no front, e esses valores vencem o `api/.env`. IA, JWT e intervalo do worker vêm de `api/.env`. A subida ignora o que o terminal exportou para essas configurações. Já nos comandos rodados à mão, variável exportada vence o `api/.env`. API e front recarregam sozinhos; mudou o worker, o `schema.prisma` ou uma dependência, rode `subir` de novo.
 
 ## Contas da seed
 
@@ -151,7 +151,7 @@ Também são violações: comentário que desliga lint ou tipo, teste pulado, `t
 
 ### Hook
 
-A subida aponta `core.hooksPath` para `.githooks/` (vale em todas as worktrees do clone). Antes de cada commit, e de merge sem conflito, o hook roda todos os gates sobre o conteúdo do commit, tipos e lint inclusos, e barra `AGENTS.md` ausente ou com mais de 60 linhas. Rebase, cherry-pick e revert não passam por ele. Se você já tinha hooks próprios, a subida não mexe neles e avisa como ativar. Branch sem `.githooks/` não tem hook.
+A subida aponta `core.hooksPath` para `.githooks/` (vale em todas as worktrees do clone). Antes de cada commit, e de merge sem conflito, o hook roda todos os gates sobre o conteúdo do commit, tipos e lint inclusos, e barra `AGENTS.md` ausente ou com mais de 60 linhas. Rebase nunca roda o hook, nem no `--continue`. Cherry-pick e revert sem conflito também não; depois de um conflito, o `--continue` deles roda. Se você já tinha hooks próprios, a subida não mexe neles e avisa como ativar. Branch sem `.githooks/` não tem hook.
 
 ### Testar os próprios gates
 
@@ -268,7 +268,7 @@ Corrigindo o código, sem supressão e sem excluir arquivo, com o comportamento 
 | G1 | `vite.config.ts` e as configurações do Vitest fora da checagem de tipos | o `include` dos `tsconfig.json` passou a cobrir todo TypeScript | `0c4f4ee` |
 | G2 | `any` explícito e erros capturados sem uso | tipos de verdade no domínio e nas requisições | `d236e29` |
 | G4, G6 | rotas falando com Prisma e repositórios; serviços conhecendo o Express | `HttpError` em `domain/`, montagem em `api/src/container.ts`, consultas em `repositories/`, upload recebendo usuário e arquivo | `c41d654` |
-| G5 | ambiente lido em vários pontos da API e do front | tudo em `config/` | `2c8f99b`, `129cce2` |
+| G5 | ambiente lido em vários pontos da API e do front | tudo em `config/` | `2c8f99b`, `129cce2`, `dbf9664` |
 | G7 | rota de sugestão usando `openai` direto | passou a usar o cliente de `integrations/` | `dbf9664` |
 | G8 | front importando tipos da API | o front declara os próprios tipos | `96a68c0` |
 | G9 | ciclo entre os serviços de chamado e de notificação | `formatTicketRef` foi para `domain/ticket.ts` | `d9e53dc` |
@@ -278,7 +278,7 @@ G3 e R1 não exigiram correção. Para a R2, a lista de hashes foi criada junto 
 
 ### O que mudou na documentação para agentes
 
-- O `CLAUDE.md` antigo, de 115 linhas, citava pastas e comandos que não existiam (`api/src/controllers/`, `api/tests/`, `web/src/store/`, `npm run migrate`) e mandava matar com `kill -9` quem estivesse na porta. Hoje só aponta para o `AGENTS.md`.
+- O `CLAUDE.md` antigo, de 114 linhas, citava pastas e comandos que não existiam (`api/src/controllers/`, `api/tests/`, `web/src/store/`, `npm run migrate`) e mandava matar com `kill -9` quem estivesse na porta. Hoje só aponta para o `AGENTS.md`.
 - O `AGENTS.md` é um índice de no máximo 60 linhas (o hook barra mais): subir, derrubar, gates, contas, regras de camada e onde está o detalhe. O detalhe fica neste README, lido quando preciso.
 - Cada erro real de agente vira mudança no harness e entrada no registro de incidentes.
 
@@ -290,5 +290,5 @@ Em [`docs/incidentes.md`](docs/incidentes.md).
 
 - **Porta ocupada na subida:** a mensagem diz qual. Se o programa não é seu, não o encerre: apague `.balcao/portas` e suba de novo para escolher outras.
 - **Chamado fica "Em triagem":** o worker caiu. Veja `.balcao/worker.log` e rode `subir` de novo.
-- **Erro de CORS no navegador:** abra o front pelo endereço informado (`localhost`, não `127.0.0.1`).
+- **Front não abre, ou erro de CORS:** use o endereço do front que a subida informa, com `localhost`: a API só libera essa origem. No macOS o front nem abre em `127.0.0.1`.
 - **O banco não ficou pronto:** `docker compose -p <projeto> logs db`.
