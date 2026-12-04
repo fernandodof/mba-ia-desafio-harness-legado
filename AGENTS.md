@@ -42,9 +42,9 @@ Fora dos gates:
 - G7: `openai` só é importado em `api/src/integrations/`.
 - G8: `web/` não importa nada de `api/`, nem só tipos (o front declara os seus).
 - G9: sem import circular em `api/src/` e `web/src/`, inclusive só de tipo, `import()` e `export from`.
-- G10: sem arquivo, export (inclusive de tipo, ou usado só no próprio arquivo) ou dependência sem uso; apague em vez de ignorar. Não-código em `src/` vale se importado, citado em CSS ou HTML, `README.md`, snapshot de teste existente ou lido por teste. Antes de exceção, entrada nova ou mock, leia "G10 em detalhe" no `README.md`.
+- G10: sem arquivo, export (inclusive de tipo, ou usado só no próprio arquivo) ou dependência sem uso; apague em vez de ignorar. Não-código em `src/` vale se importado, citado em CSS ou HTML, `README.md`, snapshot de teste existente ou lido por teste; mock em `__mocks__` vale ao lado do módulo com `vi.mock` sem fábrica. Antes de exceção ou entrada nova, leia "G10 em detalhe" no `README.md`.
 - G2: sem `any` explícito.
-- R1: handler do Express usa `asyncHandler` (no Express 4 a promise rejeitada derruba a API).
+- R1: handler do Express usa `asyncHandler`; sem ele, nenhuma promise solta e, se async, o corpo é só `try/catch` (no Express 4 a rejeição derruba a API).
 - R2: migration existente não se edita nem se apaga. Nova: crie, ajuste o SQL, `node scripts/gates-proprias.mjs registrar-migration` e commit junto com `api/prisma/migrations.sha256`.
 
 ## Convenções
