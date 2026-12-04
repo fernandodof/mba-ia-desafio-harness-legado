@@ -129,11 +129,11 @@ O comando só acrescenta arquivos que não estavam na lista; nunca atualiza o ha
 
 ### Exemplos de violação
 
-Cada regra própria tem um patch em `exemplos-de-violacao/`. Na raiz, aplique, rode os gates e desfaça:
+Cada regra própria tem um patch em `exemplos-de-violacao/`. Na raiz, aplique, rode os gates e desfaça. O da R1 cria um arquivo novo, para não depender de linhas de uma rota existente; por isso acende também a G10.
 
 ```bash
 git apply exemplos-de-violacao/R1-rota-async-sem-protecao.patch
-node scripts/gates.mjs    # falha com: R1 api/src/http/routes/health.ts
+node scripts/gates.mjs    # falha com: R1 api/src/http/routes/exemplo-violacao-r1.ts (e G10: ninguém importa o arquivo)
 git apply -R exemplos-de-violacao/R1-rota-async-sem-protecao.patch
 
 git apply exemplos-de-violacao/R2-migration-editada.patch

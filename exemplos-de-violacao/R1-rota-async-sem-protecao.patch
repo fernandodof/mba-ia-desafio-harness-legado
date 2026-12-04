@@ -1,15 +1,18 @@
-diff --git a/api/src/http/routes/health.ts b/api/src/http/routes/health.ts
-index 449a9a4..4eea224 100644
---- a/api/src/http/routes/health.ts
-+++ b/api/src/http/routes/health.ts
-@@ -13,4 +13,10 @@ router.get('/', async (_req, res) => {
-   }
- })
- 
+diff --git a/api/src/http/routes/exemplo-violacao-r1.ts b/api/src/http/routes/exemplo-violacao-r1.ts
+new file mode 100644
+index 0000000..344c3c3
+--- /dev/null
++++ b/api/src/http/routes/exemplo-violacao-r1.ts
+@@ -0,0 +1,12 @@
++import { Router } from 'express'
++import { healthService } from '../../container'
++
++const router = Router()
++
 +// violação da R1: sem asyncHandler nem try/catch, o banco fora do ar derruba a API
 +router.get('/banco', async (_req, res) => {
 +  await healthService.checkDatabase()
 +  res.json({ db: 'ok' })
 +})
 +
- export default router
++export default router

@@ -331,7 +331,7 @@ const CASOS = [
     ],
     proibidas: ['R1 api/src/http/zz_gates/limpo.ts'],
   },
-  { nome: 'exemplo de violação da R1', patch: PATCH_R1, linhas: ['R1 api/src/http/routes/health.ts'] },
+  { nome: 'exemplo de violação da R1', patch: PATCH_R1, linhas: ['R1 api/src/http/routes/exemplo-violacao-r1.ts'] },
   {
     nome: 'exemplo de violação da R2',
     patch: PATCH_R2,
@@ -511,6 +511,11 @@ for (const caso of CASOS) {
     if (patch) aplicar(patch)
     if (caso.registrar) registrar()
     r = await gates()
+  } catch (err) {
+    // patch que não aplica mais, arquivo que já existe etc.: o caso falha e os outros rodam
+    console.log(`FALHOU  ${nome}\n        ${err.message}`)
+    falhas++
+    continue
   } finally {
     limpar()
   }
@@ -576,6 +581,8 @@ try {
       execFileSync('git', ['read-tree', 'HEAD'], git)
       preparar()
       r = spawnSync('bash', ['.githooks/pre-commit'], git)
+    } catch (err) {
+      r = { status: null, stdout: '', stderr: err.message }
     } finally {
       limpar()
     }
