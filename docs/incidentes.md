@@ -210,6 +210,9 @@ Ordem: primeiro o commit da correção no harness (script, gate, hook ou documen
 
 ## 2026-12-04: G8 deixava o CSS do front carregar arquivo de `api/`
 
-- **O que aconteceu:** o agente do Claude Code que escreveu a G8 (commit `7f53448`) só lia imports de TypeScript e JavaScript, e o furo ficou anotado como limite (`shortcut:`). Um CSS de `web/src/` com `@import` ou `url()` apontando para `api/`, importado pelo front, passava nos gates. O ensaio do fluxo do avaliador percebeu.
-- **Mudança no harness:** a G8 lê os `@import` e `url()` dos CSS de `web/src/`, e o autoteste planta os dois e um CSS limpo.
+- **O que aconteceu:** o agente do Claude Code que escreveu a G8 (commit `7f53448`) só lia imports de TypeScript e JavaScript. O CSS só foi anotado como limite (`shortcut:`) no commit `135cca2`. Um CSS de `web/src/` com `@import` ou `url()` apontando para `api/`, importado pelo front, passava nos gates. O ensaio do fluxo do avaliador percebeu.
+- **Mudança no harness:** a G8 passou a ler os `@import` e `url()` dos CSS de `web/src/`, e o autoteste planta os dois e um CSS limpo.
 - **Commit:** `083f6f2552b4e55eec75b00e380de4a02056c41c`
+- **O que ainda passava:** a primeira correção (commit `083f6f2`) não via `@import url(...)`, `@import` colado ou separado por comentário, `image-set()`, `.pcss`, `.postcss`, CSS de `web/` fora de `src/` nem `@import 'balcao-api/...'`, e um `/*` dentro de texto escondia o código seguinte. Uma revisão percebeu, e viu que esta entrada atribuía ao `7f53448` o limite anotado no `135cca2`.
+- **Segunda mudança:** a G8 lê essas formas em todo o `web/`, e o autoteste as planta com o CSS legítimo. Escape de CSS, `from` de CSS Modules e `.less`, `.sass`, `.scss`, `.styl` e `.sss` seguem como limite (`shortcut:`).
+- **Commit:** `6b14af74c5f35495a61a8e0d41c13decf7b3ec66`
