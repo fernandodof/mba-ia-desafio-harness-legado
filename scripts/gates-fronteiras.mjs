@@ -1,7 +1,7 @@
 // G4 a G9 (e os arquivos soltos do G10) do comando de gates, lidos na árvore sintática do TypeScript:
 // comentário e texto não contam.
 // shortcut: não segue caminho montado só em tempo de execução (import(nome), eval), arquivo fora de api/ e web/
-// que reexporte, @import ou url() de CSS e HTML, o process devolvido por um método dele (process.on(...).env)
+// que reexporte, @import ou url() escrito em HTML, o process devolvido por um método dele (process.on(...).env)
 // nem createRequire obtido sem import nomeado; seguir o grafo de imports e os valores se isso aparecer.
 // shortcut: G4 e G6 seguem repasse por export (export ... from, ou importar e exportar o mesmo nome), mas não
 // valor ou tipo derivado (export const db = prisma, export type R = Request) nem o que uma função devolve;
@@ -508,18 +508,33 @@ export function fronteiras(ROOT, codigo) {
       // curinga logo abaixo da raiz (import.meta.glob('../../*/src/*')) pode alcançar api/
       const alcancaApi = (alvo) =>
         `${alvo}/`.toLowerCase().startsWith(api) || /^[^/]*[*{[]/.test(path.relative(ROOT, alvo))
-      return conferir(
-        codigo('web'),
-        (sf, arquivo) =>
-          imports(sf)
-            .filter(
-              ({ modulo }) =>
-                /^balcao-api(\/|$)/.test(modulo) ||
-                destinos(arquivo, modulo).some(alcancaApi),
-            )
-            .map(({ no }) => no),
-        'web/ não importa nada de api/, nem só tipos',
-      )
+      const proibido = (arquivo, modulo) => /^balcao-api(\/|$)/.test(modulo) || destinos(arquivo, modulo).some(alcancaApi)
+      const mensagem = 'web/ não importa nada de api/, nem só tipos'
+      // CSS também carrega arquivo: @import e url(), em que caminho sem "./" é relativo ao próprio CSS
+      const citacao = /(?:url\(\s*|@import\s+)(?:"([^"]*)"|'([^']*)'|([^"'()\s;]+))/gi
+      const css = readdirSync(path.join(ROOT, 'web/src'), { recursive: true })
+        .map((nome) => path.join('web/src', nome))
+        .filter((arquivo) => /\.css$/i.test(arquivo) && statSync(path.join(ROOT, arquivo)).isFile())
+        .filter((arquivo) => {
+          const semComentario = readFileSync(path.join(ROOT, arquivo), 'utf8').replace(/\/\*[^]*?\*\//g, '')
+          const achou = [...semComentario.matchAll(citacao)]
+            .map((m) => m[1] ?? m[2] ?? m[3])
+            .filter((caminho) => caminho && !/^([a-z][\w+.-]*:|#)/i.test(caminho))
+            .some((caminho) => proibido(arquivo, /^[./]/.test(caminho) ? caminho : `./${caminho}`))
+          if (achou) console.log(`${arquivo}: ${mensagem}`)
+          return achou
+        })
+      return [
+        ...conferir(
+          codigo('web'),
+          (sf, arquivo) =>
+            imports(sf)
+              .filter(({ modulo }) => proibido(arquivo, modulo))
+              .map(({ no }) => no),
+          mensagem,
+        ),
+        ...css,
+      ]
     },
   }
 }
