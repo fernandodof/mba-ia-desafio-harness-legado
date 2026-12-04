@@ -88,6 +88,59 @@ npm run test:integration
 cd blackbox && npm install && npm test
 ```
 
+## Gates
+
+Na raiz, com as dependências instaladas (`npm ci` em `api/` e `web/`):
+
+```bash
+node scripts/gates.mjs
+```
+
+Roda todas as verificações e, se falhar, termina com uma linha `ID arquivo` por violação. G1 a G10 são as invariantes do `ENUNCIADO.md`. Além delas há duas regras próprias, em `scripts/gates-proprias.mjs`.
+
+### R1: handler async do Express é protegido
+
+**Motivação.** O Express 4 ignora a promise que o handler devolve: se ela é rejeitada, o `errorHandler` não é chamado. Conferido com o Express 4.22.3 no Node 22.14: no padrão do Node, o processo da API cai (código 1); com um listener de `unhandledRejection`, a requisição fica sem resposta até o cliente desistir.
+
+**Regra.** Todo handler ou middleware registrado em `app`, `router` ou `route()` de `api/src/` (fora os testes) vem de `asyncHandler` (`api/src/http/errors.ts`), que é o caminho recomendado, ou cumpre os dois itens:
+
+- se é `async`, o corpo é só `try/catch`, e o `catch` e o `finally` não têm `await` nem `throw` sem outro `try` em volta;
+- sendo `async` ou não, nenhuma promise fica sem `await` ou sem terminar em `.catch(h)` ou `.then(ok, h)`. Dentro de um `try`, `return promessa` sem `await` também escapa.
+
+Vale para handler escrito no registro, passado por nome, em lista, importado de outro arquivo ou devolvido por uma função nossa. A linha aponta o arquivo onde o handler está escrito.
+
+**Limites.** Não segue handler que chega por parâmetro ou é atribuído depois, lista montada com `push`, `router.get` renomeado nem função aninhada (`setTimeout(async () => ...)`). Não julga o que o `catch` chama de forma síncrona.
+
+### R2: migration não se edita nem se apaga
+
+**Motivação.** O Prisma aplica cada migration uma vez e não repete: editar uma já aplicada deixa os bancos existentes diferentes dos novos, e o `migrate dev` passa a pedir para apagar o banco. Apagar tem o mesmo efeito.
+
+**Regra.** `api/prisma/migrations.sha256` guarda o hash de cada arquivo de `api/prisma/migrations/`, inclusive o `migration_lock.toml` (trocar o provider também reescreve o histórico). É violação: arquivo editado (mesmo só o fim de linha), apagado, renomeado ou fora da lista, entrada repetida e lista ausente. Não depende do Git, então vale também no pre-commit.
+
+**Migration nova.** Crie com o Prisma, registre e faça o commit da migration junto com a lista:
+
+```bash
+node scripts/gates-proprias.mjs registrar-migration
+```
+
+O comando só acrescenta arquivos que não estavam na lista; nunca atualiza o hash de um registrado. Se precisar ajustar uma migration nova que ainda não foi para o Git nem para outro banco, apague a linha dela na lista e registre de novo.
+
+**Limite.** Quem editar a migration e também o hash dela (à mão, ou apagando a linha e registrando de novo) passa. A lista não impede isso: ela faz a mudança aparecer no diff de `migrations.sha256`, que a revisão precisa recusar quando altera ou remove linha.
+
+### Exemplos de violação
+
+Cada regra própria tem um patch em `exemplos-de-violacao/`. Na raiz, aplique, rode os gates e desfaça:
+
+```bash
+git apply exemplos-de-violacao/R1-rota-async-sem-protecao.patch
+node scripts/gates.mjs    # falha com: R1 api/src/http/routes/health.ts
+git apply -R exemplos-de-violacao/R1-rota-async-sem-protecao.patch
+
+git apply exemplos-de-violacao/R2-migration-editada.patch
+node scripts/gates.mjs    # falha com: R2 api/prisma/migrations/20261003161357_init/migration.sql
+git apply -R exemplos-de-violacao/R2-migration-editada.patch
+```
+
 ## Problemas comuns
 
 - **Porta 4000 ocupada**: tem outra API rodando. Descubra o processo com `lsof -i :4000` e mate com `kill -9 <pid>`.
