@@ -151,15 +151,32 @@ export function rotasProtegidas(ROOT, codigo) {
     return achados
   }
 
-  // a cadeia termina tratando a rejeição: .catch(h) ou .then(a, b), com um h que não lança nem espera
+  // o que um nome vale na declaração dele (nada para parâmetro e para o que vem de node_modules)
+  function valores(no) {
+    if (!ts.isIdentifier(no) && !ts.isPropertyAccessExpression(no)) return []
+    const s = simbolo(ts.isIdentifier(no) ? no : no.name)
+    return (s?.declarations ?? [])
+      .filter((d) => !d.getSourceFile().fileName.includes('/node_modules/'))
+      .map((d) => (ts.isFunctionLike(d) ? d.body && d : ts.isExportAssignment(d) ? d.expression : d.initializer))
+      .filter(Boolean)
+  }
+
+  // o h de .catch(h) não lança nem devolve promise (async inclusive); passado por nome, vale a declaração
+  function seguro(h) {
+    h = semCasca(h)
+    if (devolvePromessa(h)) return false
+    if (ts.isFunctionLike(h)) return !h.body || !contem(h.body, ts.isThrowStatement)
+    return valores(h).every(seguro)
+  }
+
+  // a cadeia termina tratando a rejeição: .catch(h) ou .then(a, h), com um h seguro
   function tratada(no) {
     no = semCasca(no)
     if (!ts.isCallExpression(no) || !ts.isPropertyAccessExpression(no.expression)) return false
     const nome = no.expression.name.text
     if (nome === 'finally') return tratada(no.expression.expression)
     const h = nome === 'catch' ? no.arguments[0] : nome === 'then' ? no.arguments[1] : undefined
-    if (!h) return false
-    return !ts.isFunctionLike(h) || (!ehAsync(h) && !contem(h.body, ts.isThrowStatement))
+    return Boolean(h) && seguro(h)
   }
   const contem = (no, teste) => teste(no) || Boolean(ts.forEachChild(no, (f) => contem(f, teste) || undefined))
 
@@ -251,17 +268,14 @@ export function rotasProtegidas(ROOT, codigo) {
       }
       no.arguments.forEach(seguir)
       peloTipo()
+    } else if (ts.isElementAccessExpression(no)) {
+      // hs[0]: confere a lista inteira; o['h'], pelo tipo
+      seguir(no.expression)
+      peloTipo()
     } else if (ts.isIdentifier(no) || ts.isPropertyAccessExpression(no)) {
-      const s = simbolo(ts.isIdentifier(no) ? no : no.name)
-      const declaracoes = (s?.declarations ?? []).filter((d) => !d.getSourceFile().fileName.includes('/node_modules/'))
-      let seguiu = false
-      for (const d of declaracoes) {
-        const valor = ts.isFunctionLike(d) ? d.body && d : ts.isExportAssignment(d) ? d.expression : d.initializer
-        if (!valor) continue
-        seguiu = true
-        seguir(valor)
-      }
-      if (!seguiu) peloTipo()
+      const declarados = valores(no)
+      declarados.forEach(seguir)
+      if (!declarados.length) peloTipo()
     }
   }
 

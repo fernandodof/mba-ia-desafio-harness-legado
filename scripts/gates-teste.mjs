@@ -303,9 +303,15 @@ const CASOS = [
       'api/src/http/zz_gates/d.ts': rota("r.get('/x', async (_req, res) => { try { res.json(await q()) } catch (e) { throw e } })"),
       'api/src/http/zz_gates/e.ts': rota("r.get('/x', async (_req, res) => { try { return q() } catch { res.end() } })"),
       'api/src/http/zz_gates/f.ts': rota("r.post('/x', h)\nasync function h() { await q() }"),
+      // o h do .catch passado por nome é conferido como o escrito no lugar
+      'api/src/http/zz_gates/g.ts': rota("const h = async () => { await q() }\nr.get('/x', () => { q().catch(h) })"),
+      'api/src/http/zz_gates/h.ts': rota("function h(e: unknown) { throw e }\nr.get('/x', () => { q().catch(h) })"),
+      'api/src/http/zz_gates/i.ts': rota("const o = { h: async () => { await q() } }\nr.get('/x', o['h'])"),
+      'api/src/http/zz_gates/j.ts': rota("const hs = [async () => { await q() }]\nr.get('/x', hs[0])"),
       'api/src/http/zz_gates/limpo.ts': rota(
         [
           "import { asyncHandler } from '../errors'",
+          "const report = (e: unknown) => console.log(e)\nr.get('/d', () => { q().catch(report) })",
           "r.get('/a', asyncHandler(async () => { await q() }))",
           "r.get('/b', async (_req, res) => { try { res.json(await Promise.all([q(), q()])) } catch { res.end() } })",
           "r.get('/c', (_req, res, next) => { q().then(() => res.end()).catch(next) })",
@@ -314,7 +320,7 @@ const CASOS = [
       ),
     },
     linhas: [
-      ...['a.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts'].map((nome) => `R1 api/src/http/zz_gates/${nome}`),
+      ...['a.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts', 'g.ts', 'h.ts', 'i.ts', 'j.ts'].map((nome) => `R1 api/src/http/zz_gates/${nome}`),
       'R1 api/src/utils/zz_gates_r1.ts',
     ],
     proibidas: ['R1 api/src/http/zz_gates/limpo.ts'],
