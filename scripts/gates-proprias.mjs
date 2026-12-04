@@ -17,11 +17,14 @@ const LISTA = 'api/prisma/migrations.sha256'
 
 const sha256 = (arquivo) => createHash('sha256').update(readFileSync(arquivo)).digest('hex')
 
-// arquivos de api/prisma/migrations (menos o .DS_Store do Finder) e as linhas "hash  caminho" da lista
+// os arquivos que o Prisma lê em api/prisma/migrations (sobra de editor não conta) e as linhas "hash  caminho" da lista
+const DO_PRISMA = /\/migrations\/([^/]+\/migration\.sql|migration_lock\.toml)$/
+
 function lerMigrations(ROOT) {
   const existentes = readdirSync(path.join(ROOT, MIGRATIONS), { recursive: true, withFileTypes: true })
-    .filter((item) => !item.isDirectory() && item.name !== '.DS_Store')
+    .filter((item) => !item.isDirectory())
     .map((item) => path.relative(ROOT, path.join(item.parentPath ?? item.path, item.name)))
+    .filter((arquivo) => DO_PRISMA.test(arquivo))
     .sort()
   let texto
   try {

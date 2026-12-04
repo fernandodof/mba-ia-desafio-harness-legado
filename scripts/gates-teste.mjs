@@ -350,6 +350,17 @@ const CASOS = [
     ],
   },
   {
+    nome: 'sobra de editor ao lado da migration não é migration',
+    arquivos: Object.fromEntries(
+      ['.migration.sql.swp', 'migration.sql~', 'migration.sql.orig'].map((nome) => [
+        `api/prisma/migrations/20261003161357_init/${nome}`,
+        'x\n',
+      ]),
+    ),
+    codigo: 0,
+    linhas: [],
+  },
+  {
     nome: 'migration nova registrada pelo passo documentado passa',
     arquivos: { 'api/prisma/migrations/zz_gates/migration.sql': 'SELECT 1;\n' },
     registrar: true,
