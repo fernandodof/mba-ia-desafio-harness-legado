@@ -2,10 +2,10 @@
 Balcão: central de chamados. API (Express + Prisma + Postgres, em `api/`), worker de triagem (`api/src/jobs/triage-worker.ts`) e front (React + Vite, em `web/`). Responda e documente em português. Este arquivo é o índice, com no máximo 60 linhas (o hook barra mais).
 
 ## Subir e derrubar
-Precisa de Node 22.12+, 24 ou 26+, Git e Docker com `docker compose`. Na raiz:
+Precisa de Node 22.12+, 24 ou 26+, Git e Docker com `docker compose`. Na raiz, `subir` cuida de banco, `npm ci`, migrations, seed, API, worker e front (pode repetir); `derrubar` encerra os processos e o banco desta cópia (os dados ficam):
 ```bash
-bash scripts/balcao.sh subir      # banco, npm ci, migrations, seed, API, worker e front; pode repetir
-bash scripts/balcao.sh derrubar   # encerra os processos e o banco desta cópia; os dados ficam
+bash scripts/balcao.sh subir
+bash scripts/balcao.sh derrubar
 ```
 - A subida informa endereços da API e do front, banco (senha `balcao`), anexos, IA, hook e a pasta dos logs (`.balcao/`). Cada cópia (clone ou worktree) tem os seus, definidos pelo caminho da pasta: use os informados, não 4000/5173. Portas guardadas em `.balcao/portas` (apague só para escolher outras).
 - A subida define `DATABASE_URL`, `UPLOAD_DIR`, `PORT`, `CORS_ORIGIN` e a URL da API no front, vencendo `api/.env`; o resto (IA, JWT, intervalo do worker) vem de `api/.env`. Variáveis exportadas no terminal são ignoradas. Comandos npm rodados à mão usam `api/.env`, não o banco da cópia.
@@ -14,9 +14,9 @@ bash scripts/balcao.sh derrubar   # encerra os processos e o banco desta cópia;
 - Remover uma cópia: nela, `derrubar` e depois `docker compose -p <projeto> down -v` (`<projeto>` é o `balcao-...` que o `derrubar` informa; apaga os dados dela). O volume sobrevive à pasta; os anexos não.
 
 ## Gates
-Antes de entregar, na raiz, com as dependências instaladas pela subida (não usa banco nem `.env`):
+Antes de entregar, na raiz, com as dependências instaladas pela subida (não usa banco nem `.env`). Roda G1 tipos, G2 lint, G3 testes, G4 a G10 camadas e código sem uso, e R1 e R2 próprias:
 ```bash
-node scripts/gates.mjs    # G1 tipos, G2 lint, G3 testes, G4 a G10 camadas, R1 e R2 próprias
+node scripts/gates.mjs
 ```
 Falhou, termina com uma linha `ID arquivo` por violação. Corrija o código: comentário que desliga lint ou tipo, teste pulado, `todo` ou `it.fails` e arquivo que o `tsc` não lê também são violações.
 
@@ -25,8 +25,8 @@ Mexeu nos gates ou no hook? Com o `git status` limpo: `node scripts/gates-teste.
 Hook: `subir` ativa `.githooks/` (`core.hooksPath`, vale em todas as worktrees do clone). Commit e merge sem conflito rodam todos os gates sobre o conteúdo do commit; rebase, cherry-pick e revert não passam por ele. Worktree nova, dependência ou `schema.prisma` mudados: rode `subir` antes do commit. Se `subir` avisar que não ativou o hook, siga o aviso. Commit sempre com o hook, sem `--no-verify`.
 
 Fora dos gates:
-- `cd web && npm run build`: build do front.
-- `cd blackbox && npm ci && API_URL=<API> npm test`: contrato da API. `<API>` é o endereço que a subida informa; exige API e worker no ar; grava no banco.
+- `(cd web && npm run build)`: build do front.
+- `(cd blackbox && npm ci && API_URL=<API> npm test)`: contrato da API. `<API>` é o endereço que a subida informa; exige API e worker no ar; grava no banco.
 - `API_URL=<API> node linha-de-base/conferir.mjs` (na raiz, mesmas exigências): compara com o código original o que a suíte não cobre. Diferença é regressão: corrija o código, sem regravar `linha-de-base/esperado.txt`.
 - `api/test/integration/`: apagam os dados do banco de `DATABASE_URL_TEST` (`balcao_test`); nunca aponte para `balcao`. Um deles falha de forma intermitente.
 

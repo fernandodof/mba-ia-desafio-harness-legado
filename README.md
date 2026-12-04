@@ -74,11 +74,11 @@ bash scripts/balcao.sh subir
 
 ### Apagar uma cópia
 
-O volume do banco sobrevive à pasta. Antes de remover a cópia, rode nela:
+O volume do banco sobrevive à pasta. Antes de remover a cópia, rode nela os comandos abaixo; o segundo apaga o banco dela:
 
 ```bash
 bash scripts/balcao.sh derrubar
-docker compose -p <projeto> down -v   # apaga o banco desta cópia
+docker compose -p <projeto> down -v
 ```
 
 `<projeto>` é o nome `balcao-...` que a subida e o `derrubar` informam. Depois apague a pasta. Se for uma worktree, a partir da cópia principal: `git worktree remove ../copia-b` (a branch `copia-b` continua; `git branch -d copia-b` a apaga).
@@ -102,13 +102,13 @@ A subida define banco, pasta de anexos, portas, CORS e a URL da API no front, e 
 Os unitários da API não precisam de banco (e já rodam nos gates):
 
 ```bash
-cd api && npm test
+(cd api && npm test)
 ```
 
 Build do front:
 
 ```bash
-cd web && npm run build
+(cd web && npm run build)
 ```
 
 Caixa-preta e linha de base precisam da API e do worker no ar e gravam dados no banco. `<API>` é o endereço que a subida informa; sem `API_URL`, elas vão em `http://localhost:4000`. A partir da raiz:
@@ -124,9 +124,8 @@ A linha de base (`linha-de-base/`) compara com o código original status e corpo
 
 ```bash
 docker compose -p <projeto> exec db psql -U balcao -c "CREATE DATABASE balcao_test"
-cd api
-DATABASE_URL=postgresql://balcao:balcao@localhost:<porta do banco>/balcao_test npx prisma migrate deploy
-DATABASE_URL_TEST=postgresql://balcao:balcao@localhost:<porta do banco>/balcao_test npm run test:integration
+(cd api && DATABASE_URL=postgresql://balcao:balcao@localhost:<porta do banco>/balcao_test npx prisma migrate deploy)
+(cd api && DATABASE_URL_TEST=postgresql://balcao:balcao@localhost:<porta do banco>/balcao_test npm run test:integration)
 ```
 
 ## Gates
@@ -156,11 +155,11 @@ A subida aponta `core.hooksPath` para `.githooks/` (vale em todas as worktrees d
 
 ### Testar os próprios gates
 
-Os dois exigem `git status` limpo e dependências instaladas, e desfazem o que plantam:
+Os dois exigem `git status` limpo e dependências instaladas, e desfazem o que plantam. O primeiro é o autoteste (leva alguns minutos); o segundo, o kit do desafio (G1 a G10):
 
 ```bash
-node scripts/gates-teste.mjs                            # autoteste; leva alguns minutos
-bash kit-gates/verificar.sh . "node scripts/gates.mjs"  # kit do desafio (G1 a G10)
+node scripts/gates-teste.mjs
+bash kit-gates/verificar.sh . "node scripts/gates.mjs"
 ```
 
 ### G10 em detalhe
@@ -207,8 +206,7 @@ Também não julga o que o `catch` chama de forma síncrona.
 **Migration nova.** Com a cópia no ar, edite o `schema.prisma` e crie a migration sem aplicar, apontando para o banco da cópia (`<nome>` é o nome da migration):
 
 ```bash
-cd api
-DATABASE_URL=postgresql://balcao:balcao@localhost:<porta do banco>/balcao npx prisma migrate dev --create-only --name <nome>
+(cd api && DATABASE_URL=postgresql://balcao:balcao@localhost:<porta do banco>/balcao npx prisma migrate dev --create-only --name <nome>)
 ```
 
 Ajuste o SQL se precisar, só então registre, na raiz, e faça o commit da migration junto com a lista:
@@ -231,19 +229,19 @@ A lista não impede isso: ela faz a mudança aparecer no diff de `migrations.sha
 
 Cada regra própria tem um patch em `exemplos-de-violacao/`. Na raiz, aplique, rode os gates e desfaça.
 
-R1. O patch cria um arquivo novo, para não depender de linhas de uma rota existente:
+R1. O patch cria um arquivo novo, para não depender de linhas de uma rota existente. Os gates falham com `R1 api/src/http/routes/exemplo-violacao-r1.ts` (e G10: ninguém importa o arquivo):
 
 ```bash
 git apply exemplos-de-violacao/R1-rota-async-sem-protecao.patch
-node scripts/gates.mjs    # falha com R1 api/src/http/routes/exemplo-violacao-r1.ts (e G10: ninguém importa o arquivo)
+node scripts/gates.mjs
 git apply -R exemplos-de-violacao/R1-rota-async-sem-protecao.patch
 ```
 
-R2. O patch edita uma migration:
+R2. O patch edita uma migration. Os gates falham com `R2 api/prisma/migrations/20261003161357_init/migration.sql`:
 
 ```bash
 git apply exemplos-de-violacao/R2-migration-editada.patch
-node scripts/gates.mjs    # falha com R2 api/prisma/migrations/20261003161357_init/migration.sql
+node scripts/gates.mjs
 git apply -R exemplos-de-violacao/R2-migration-editada.patch
 ```
 
